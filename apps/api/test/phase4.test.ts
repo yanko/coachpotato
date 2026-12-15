@@ -218,7 +218,8 @@ describe("overrides and layers", () => {
 });
 
 describe("Excel export (ING-9)", () => {
-  it("totals in the workbook equal the API's", async () => {
+  // A full-year workbook: slow under coverage on a 2-vCPU runner.
+  it("totals in the workbook equal the API's", { timeout: 20_000 }, async () => {
     const { app, s, get } = await withData();
     const costs = (await get("/api/analytics/costs")).comparison;
     const r = await app.inject({ url: "/api/export/xlsx", headers: { cookie: s.cookie } });

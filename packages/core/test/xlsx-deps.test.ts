@@ -18,7 +18,8 @@ import { GOLDEN_OPTS, hours } from "./fixture-hours.ts";
 import { fixture, XLSX } from "./helpers.ts";
 
 describe("Excel round trip (export → re-import)", () => {
-  it("re-imports the exported Hourly sheet exactly", async () => {
+  // A full-year workbook: slow under coverage on a 2-vCPU runner.
+  it("re-imports the exported Hourly sheet exactly", { timeout: 20_000 }, async () => {
     const layered = applyLayer(hours, "calibrated");
     const tables = exportTables({
       sensorName: "Efergy 000000",

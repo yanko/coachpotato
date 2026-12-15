@@ -1,8 +1,13 @@
 import type { RouteOptions } from "fastify";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GENESIS, verifyAudit, writeAudit } from "../src/audit.ts";
 import { openDb } from "../src/db/index.ts";
 import { auditRowsFor, fixture, makeApp, multipart, PASSWORD, setupAdmin } from "./helpers.ts";
+
+// The route-coverage test drives every mutating route through one app (a few hundred requests).
+// It takes under a second alone, but CI runs test files in parallel on a shared runner, where it
+// passed 5 s on three main pushes. The longer limit applies to this file only.
+vi.setConfig({ testTimeout: 30_000 });
 
 const sys = { type: "system" as const, name: "test" };
 

@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format is based on 
 ### Fixed
 - The container no longer exits at startup when `/inbox` isn't writable (e.g. started without an `/inbox` mount, where Docker's anonymous volume was root-owned). An unusable inbox now pauses with one log warning, the Imports page says why, and it resumes once the folder is writable. The image's `/inbox` is owned by 99:100, so an unmounted inbox works for the default user.
 - `scripts/release.mjs prepare` keeps `### Planned` under Unreleased instead of moving it into the release section.
+- CI on `main` pushes: the audit route-coverage test timed out under load (Vitest's 5 s default). That file now allows 30 s.
+
+### Changed
+- `OPS-6 (primary harness)` is a required check on `main`.
 
 ### Planned
 - Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).

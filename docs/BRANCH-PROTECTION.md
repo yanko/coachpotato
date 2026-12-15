@@ -14,8 +14,9 @@ Branch ruleset, target the default branch, enforcement **Active**, bypass list *
   - `Image + OPS-6 (fallback harness)` (CI: builds the amd64 image, checks it holds no tests or fixtures, runs the AVX2-free OPS-6 check)
   - `gitleaks` (Secret scan)
   - `analyze (javascript-typescript)` (CodeQL)
+  - `OPS-6 (primary harness)` (CI: the release's binfmt harness, QEMU `SandyBridge` on an arm64 runner, against the image the fallback job built)
 
-  CI also runs `OPS-6 (primary harness)` (binfmt on an arm64 runner, same image). It is not a required check yet; add it to `required_status_checks` once it has run green a few times.
+  After a merge, also wait for CI on the `main` push to finish green before the next step (tag, next PR). A PR's checks don't catch everything: a test that times out only under `main`'s load went unnoticed for three merges.
 - **Require linear history.**
 - **Require signed commits:** off until commit signing is set up; turn it on then.
 

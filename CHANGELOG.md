@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Changed
+- Release flow for a protected `main`: `scripts/release.mjs prepare` commits the version bump on a release branch for a pull request, and `scripts/release.mjs tag` tags the merged commit. Branch and tag rulesets are documented in `docs/BRANCH-PROTECTION.md`.
+
 ### Planned
 - Replace ExcelJS (unlicensed `buffers` dep, deprecated transitive deps).
 

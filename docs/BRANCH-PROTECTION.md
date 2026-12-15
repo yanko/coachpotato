@@ -1,18 +1,65 @@
-# Branch protection (to set up after the GitHub repository exists)
+# Branch protection and repository security
 
-Settings → Rules → Rulesets → New branch ruleset, target `main`:
+What is applied to the GitHub repository, and how to apply it to a fork. Applied with `gh api` (REST), so the same JSON can be reused; the web UI paths are given for each part.
 
-- **Restrict deletions** and **Block force pushes**.
-- **Require a pull request before merging**, with 0 required approvals while there is one maintainer (raise to 1 when there are more), dismiss stale approvals on new commits, and require conversation resolution.
-- **Require status checks to pass**, with branches up to date: `Lint, typecheck, test`, `Playwright`, `gitleaks`, and `analyze (javascript-typescript)`.
-- **Require linear history** (squash or rebase merges).
-- **Require signed commits** (optional; recommended once commit signing is set up).
-- Bypass list: empty, or only the repository admin for emergencies.
+## `main` (Settings → Rules → Rulesets → `main`)
 
-Also under Settings:
+Branch ruleset, target the default branch, enforcement **Active**, bypass list **empty**:
 
-- **Code security:** enable Dependabot alerts and security updates, secret scanning with push protection, private vulnerability reporting, and CodeQL (the workflow in `.github/workflows/codeql.yml`; leave default setup off so they don't both run).
-- **Actions → General:** workflow permissions "Read repository contents" (each workflow asks for more only where it needs it); don't allow Actions to create or approve pull requests; allow only actions pinned to a full commit SHA if the plan offers it.
-- **Tags:** a tag ruleset on `v*` restricting creation and deletion to admins, since a version tag triggers the release workflow.
+- **Restrict deletions** and **block force pushes**.
+- **Require a pull request before merging:** 0 required approvals while there is one maintainer (raise to 1 when there are more), dismiss stale approvals on new commits, require conversation resolution. Allowed merge methods: **squash** and **rebase**.
+- **Require status checks to pass**, with the branch up to date with `main`:
+  - `Lint, typecheck, test` (CI)
+  - `Playwright` (CI)
+  - `Image + OPS-6 (fallback harness)` (CI: builds the amd64 image, checks it holds no tests or fixtures, runs the AVX2-free OPS-6 check)
+  - `gitleaks` (Secret scan)
+  - `analyze (javascript-typescript)` (CodeQL)
+- **Require linear history.**
+- **Require signed commits:** off until commit signing is set up; turn it on then.
 
-Workflows pin every action to a commit SHA with the version in a comment; Dependabot (`.github/dependabot.yml`) proposes updates.
+Nothing reaches `main` without a pull request, releases included: see the release flow in `docs/BOOTSTRAP.md` §5 (`scripts/release.mjs prepare`, PR, merge, `scripts/release.mjs tag`).
+
+## Version tags (Settings → Rules → Rulesets → `release tags`)
+
+Tag ruleset on `refs/tags/v*`, enforcement **Active**: **restrict creations, updates and deletions**, with only the repository admin role on the bypass list. A version tag starts `.github/workflows/release.yml`, which publishes the image; only an admin can create one, and a published tag can't be moved or deleted.
+
+## Code security (Settings → Advanced Security)
+
+- **Private vulnerability reporting:** on (see `SECURITY.md`).
+- **Dependabot alerts** and **Dependabot security updates:** on. Version updates come from `.github/dependabot.yml`.
+- **Secret scanning** with **push protection:** on.
+- **CodeQL:** the workflow in `.github/workflows/codeql.yml`; leave CodeQL *default setup* off so the two don't both run.
+
+## Actions (Settings → Actions → General)
+
+- **Workflow permissions:** "Read repository contents and packages permissions". Each workflow starts from `permissions: contents: read`, and the jobs that need more ask for it themselves:
+
+  | Workflow | Job | Extra permissions |
+  |---|---|---|
+  | `release.yml` | `image` | `packages: write` (push the per-platform images by digest) |
+  | `release.yml` | `ops6` | `packages: read` (pull the amd64 image) |
+  | `release.yml` | `publish` | `contents: write` (GitHub release), `packages: write` (tag `:version`/`:latest`), `id-token: write` + `attestations: write` (provenance attestation) |
+  | `codeql.yml` | `analyze` | `security-events: write` (upload results) |
+  | `gitleaks.yml` | `gitleaks` | `pull-requests: read` (list a pull request's commits) |
+
+- **Allow GitHub Actions to create and approve pull requests:** off.
+- Every action is pinned to a full commit SHA with the version in a comment; Dependabot proposes updates.
+
+## Applying it with `gh` (repository admin)
+
+```bash
+gh api -X PUT repos/OWNER/REPO/private-vulnerability-reporting
+```
+```bash
+gh api -X PUT repos/OWNER/REPO/vulnerability-alerts
+```
+```bash
+gh api -X PUT repos/OWNER/REPO/automated-security-fixes
+```
+```bash
+gh api -X PATCH repos/OWNER/REPO -F "security_and_analysis[secret_scanning][status]=enabled" -F "security_and_analysis[secret_scanning_push_protection][status]=enabled" -F allow_merge_commit=false -F delete_branch_on_merge=true
+```
+```bash
+gh api -X PUT repos/OWNER/REPO/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false
+```
+The two rulesets are `POST repos/OWNER/REPO/rulesets` with the rules above (`deletion`, `non_fast_forward`, `pull_request`, `required_status_checks` with `strict_required_status_checks_policy: true`, `required_linear_history`; and for tags `creation`, `update`, `deletion` with `bypass_actors: [{actor_type: "RepositoryRole", actor_id: 5, bypass_mode: "always"}]`, role 5 = admin).

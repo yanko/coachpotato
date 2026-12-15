@@ -45,5 +45,6 @@ pnpm e2e             # build + Playwright acceptance + light/dark/phone screensh
 pnpm coachpotato backup  # CLI: backup | restore <zip> | rebuild | reset-admin-password | factory-reset --confirm <name>
 docker buildx build --platform linux/amd64 --load -t coachpotato:dev .   # production image
 node scripts/ops6.mjs --image coachpotato:dev --harness chroot          # AVX2-free gate (SPEC OPS-6)
-node scripts/release.mjs <x.y.z>   # bump, CHANGELOG, commit + tag; never pushes
+node scripts/release.mjs prepare <x.y.z>   # release branch: bump + CHANGELOG + commit (then PR)
+node scripts/release.mjs tag <x.y.z>       # after the merge: tag the merged commit; never pushes
 ```

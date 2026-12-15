@@ -138,9 +138,13 @@ On Apple silicon, Docker Desktop runs amd64 containers through Rosetta, which ig
 
 ## 5. Release and deploy
 
-1. `node scripts/release.mjs <x.y.z>` bumps every `package.json`, moves the CHANGELOG's Unreleased section under the version, commits and tags. It never pushes; it prints the two `git push` commands.
-2. Pushing the tag runs `.github/workflows/release.yml`: lint, typecheck and tests; native amd64 and arm64 builds pushed by digest; the OPS-6 gate (both harnesses); then, only if the gate passed, `ghcr.io/<owner>/coachpotato:<version>` and `:latest` with provenance and an SBOM, and a GitHub release with the source archive and SBOM.
-3. Install, update and roll back on Unraid: `docs/DEPLOY-UNRAID.md`. Set the second backup path (`/backup-copy`) to a share on another device.
+`main` is protected (`docs/BRANCH-PROTECTION.md`): every change, a release included, lands through a pull request. `scripts/release.mjs` never pushes; each step prints the commands for the next.
+
+1. On an up-to-date `main`: `node scripts/release.mjs prepare <x.y.z>` creates `release/v<x.y.z>`, bumps every `package.json`, moves the CHANGELOG's Unreleased section under the version and commits.
+2. Push the branch and open the pull request (the script prints both commands). Merge it (rebase or squash) once the checks are green.
+3. `git switch main && git pull --ff-only`, then `node scripts/release.mjs tag <x.y.z>`: it checks that the merged commit carries the version and its CHANGELOG section, and creates the annotated tag on it. Then `git push origin v<x.y.z>` (version tags: admins only).
+4. Pushing the tag runs `.github/workflows/release.yml`: lint, typecheck and tests; native amd64 and arm64 builds pushed by digest; the OPS-6 gate (both harnesses); then, only if the gate passed, `ghcr.io/<owner>/coachpotato:<version>` and `:latest` with provenance and an SBOM, and a GitHub release with the source archive and SBOM.
+5. Install, update and roll back on Unraid: `docs/DEPLOY-UNRAID.md`. Set the second backup path (`/backup-copy`) to a share on another device.
 
 ## 6. Optional sidecars (later phases)
 - `coachpotato-sync` (Phase 7, only if chosen in SPEC D4): Playwright image for Hydro One Green Button download.

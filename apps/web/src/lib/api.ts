@@ -215,6 +215,8 @@ export interface SourceFile {
 }
 export interface InboxStatus {
   enabled: boolean;
+  /** Set when INBOX_DIR is configured but can't be used (e.g. not writable); the watcher pauses. */
+  problem?: string;
   pollMs: number;
   pending: string[];
   recent: {

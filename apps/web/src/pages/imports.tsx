@@ -77,13 +77,15 @@ export function ImportsPage() {
               <Inbox className="size-4" /> Inbox folder
             </CardTitle>
             <CardDescription>
-              {inbox.data?.enabled
-                ? `Checked every ${Math.round((inbox.data.pollMs ?? 5000) / 1000)} s. Files are imported once they stop changing, then moved to processed/ or failed/.`
-                : "The inbox is turned off (INBOX_DIR is empty)."}
+              {inbox.data?.problem
+                ? `Paused: ${inbox.data.problem}. Give the folder to the container's user (PUID:PGID), or set INBOX_DIR empty to turn the inbox off.`
+                : inbox.data?.enabled
+                  ? `Checked every ${Math.round((inbox.data.pollMs ?? 5000) / 1000)} s. Files are imported once they stop changing, then moved to processed/ or failed/.`
+                  : "The inbox is turned off (INBOX_DIR is empty)."}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            {inbox.data?.enabled ? (
+            {inbox.data?.enabled && !inbox.data.problem ? (
               <>
                 <p>
                   Waiting: <b>{inbox.data.pending.length}</b>

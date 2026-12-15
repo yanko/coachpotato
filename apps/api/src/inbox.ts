@@ -5,6 +5,8 @@
  * processed/ or failed/ with a `<name>.log` JSON sidecar.
  */
 import {
+  accessSync,
+  constants,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -23,7 +25,11 @@ export interface InboxOptions {
   configDir: string;
   /** Skip the "unchanged since last scan" check (tests, CLI). */
   requireStable?: boolean;
-  log?: { info: (o: object, msg: string) => void; error: (o: object, msg: string) => void };
+  log?: {
+    info: (o: object, msg: string) => void;
+    warn: (o: object, msg: string) => void;
+    error: (o: object, msg: string) => void;
+  };
 }
 
 export interface InboxOutcome {
@@ -35,6 +41,27 @@ export interface InboxOutcome {
 
 const ACCEPTED = /\.(csv|xlsx|xml)$/i;
 const SUBDIRS = ["processed", "failed"] as const;
+
+/**
+ * Makes processed/ and failed/ if needed and checks the inbox is readable and writable.
+ * Returns null when it is usable, otherwise a one-line reason. Never throws: a share with the
+ * wrong owner must not stop the server (it did in v0.1.x when /inbox wasn't mounted).
+ */
+export function inboxProblem(dir: string): string | null {
+  try {
+    for (const d of SUBDIRS) mkdirSync(join(dir, d), { recursive: true });
+    for (const p of [dir, ...SUBDIRS.map((d) => join(dir, d))])
+      accessSync(p, constants.R_OK | constants.W_OK);
+    return null;
+  } catch (e) {
+    const err = e as NodeJS.ErrnoException;
+    const who =
+      typeof process.getuid === "function"
+        ? ` by uid ${process.getuid()}:${process.getgid?.()}`
+        : "";
+    return `${err.path ?? dir} isn't writable${who} (${err.code ?? err.message})`;
+  }
+}
 
 function uniqueTarget(dir: string, name: string, stamp: string): string {
   let target = join(dir, name);
@@ -51,6 +78,8 @@ export class InboxWatcher {
   private seen = new Map<string, string>();
   private timer: NodeJS.Timeout | undefined;
   private running = false;
+  /** The last problem logged, so an unusable inbox warns once rather than every scan. */
+  private problem: string | null = null;
 
   private readonly db: Db;
   private readonly o: InboxOptions;
@@ -58,7 +87,6 @@ export class InboxWatcher {
   constructor(db: Db, o: InboxOptions) {
     this.db = db;
     this.o = o;
-    for (const d of SUBDIRS) mkdirSync(join(o.inboxDir, d), { recursive: true });
   }
 
   start(intervalMs: number): void {
@@ -72,6 +100,17 @@ export class InboxWatcher {
 
   async scan(now = new Date()): Promise<InboxOutcome[]> {
     if (this.running) return [];
+    // Checked on every scan: a permission problem is logged once and skipped (never a crash),
+    // and the watcher picks up again once it is fixed.
+    const problem = inboxProblem(this.o.inboxDir);
+    if (problem) {
+      if (problem !== this.problem)
+        this.o.log?.warn({ inbox: this.o.inboxDir, problem }, "inbox paused: folder not usable");
+      this.problem = problem;
+      return [];
+    }
+    if (this.problem) this.o.log?.info({ inbox: this.o.inboxDir }, "inbox usable again");
+    this.problem = null;
     this.running = true;
     try {
       return await this.scanInner(now);

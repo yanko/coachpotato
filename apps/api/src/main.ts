@@ -44,6 +44,8 @@ if (config.inboxDir) {
   });
   inbox.start(config.inboxPollMs);
   app.log.info({ inbox: config.inboxDir, everyMs: config.inboxPollMs }, "inbox watcher started");
+  // First scan now, so an unusable inbox is reported at startup (it pauses; it never stops the server).
+  void inbox.scan();
 }
 
 const purge = setInterval(() => purgeExpiredSessions(db), 3_600_000);

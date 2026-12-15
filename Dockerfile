@@ -99,8 +99,11 @@ COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/coachpotato-entrypoint
 COPY --chmod=755 docker/coachpotato.sh /usr/local/bin/coachpotato
 
 # The native module must load in the final image too (catches a missing or foreign binary).
+# /inbox is owned by the default PUID:PGID, so an unmounted /inbox (an anonymous volume copies
+# this owner) is usable. A mounted share keeps its own owner; the entrypoint never chowns it.
 RUN node -e "const D=require('/app/apps/api/node_modules/better-sqlite3');const d=new D(':memory:');console.log('SQLite',d.prepare('select sqlite_version() v').get().v);d.close()" \
- && mkdir -p /config /inbox
+ && mkdir -p /config /inbox \
+ && chown 99:100 /inbox
 
 VOLUME ["/config", "/inbox"]
 EXPOSE 8080

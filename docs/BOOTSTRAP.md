@@ -139,7 +139,7 @@ On Apple silicon, Docker Desktop runs amd64 containers through Rosetta, which ig
 ### LAN check (CI image job)
 Browsers exempt `localhost` from parts of the security policy, so the e2e tests can't catch a page that only breaks on a LAN address. `scripts/lan-smoke.mjs` loads a fresh instance through a non-localhost plain-HTTP URL in Chromium and checks that the login page renders, every asset loads over http, `/api/docs` renders, and there is no `upgrade-insecure-requests` or HSTS. CI uses the container's bridge IP; locally, publish the port and use your machine's LAN IP:
 ```bash
-docker run -d --name lan -e INBOX_DIR= -p 18110:8080 coachpotato:dev
+docker run -d --name lan -p 18110:8080 coachpotato:dev
 ```
 ```bash
 node scripts/lan-smoke.mjs --url http://<your-lan-ip>:18110

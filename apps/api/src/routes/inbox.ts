@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { requireAdmin } from "../app.ts";
+import { inboxProblem } from "../inbox.ts";
 
 interface LogEntry {
   file: string;
@@ -49,8 +50,10 @@ function readLogs(dir: string, ok: boolean): LogEntry[] {
 export const inboxRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get("/api/inbox", { preHandler: requireAdmin }, async () => {
     const dir = app.config.inboxDir;
-    if (!dir || !existsSync(dir))
-      return { enabled: false, pollMs: app.config.inboxPollMs, pending: [], recent: [] };
+    if (!dir) return { enabled: false, pollMs: app.config.inboxPollMs, pending: [], recent: [] };
+    const problem = inboxProblem(dir);
+    if (problem)
+      return { enabled: true, problem, pollMs: app.config.inboxPollMs, pending: [], recent: [] };
     const pending = readdirSync(dir, { withFileTypes: true })
       .filter((e) => e.isFile() && !e.name.startsWith("."))
       .map((e) => e.name)

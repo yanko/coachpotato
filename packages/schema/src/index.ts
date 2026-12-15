@@ -1,0 +1,197 @@
+/**
+ * Zod schemas shared by api and web. Defaults mirror `@coachpotato/core` (checked in tests).
+ */
+import { z } from "zod";
+
+export const ClockMode = z.enum(["device_standard_time", "local_with_dst", "fixed_offset"]);
+export type ClockMode = z.infer<typeof ClockMode>;
+
+export const TierProration = z.enum(["calendar_month_parts", "daily"]);
+export type TierProration = z.infer<typeof TierProration>;
+
+export const SensorRole = z.enum(["whole_home", "sub_unit"]);
+export type SensorRole = z.infer<typeof SensorRole>;
+
+export const QualityClass = z.enum([
+  "ok",
+  "gap",
+  "dropout",
+  "suspect_edge",
+  "outlier",
+  "flatline",
+  "dst_ambiguous",
+  "estimated",
+]);
+export type QualityClass = z.infer<typeof QualityClass>;
+
+const positive = z.number().positive();
+const nonNegative = z.number().min(0);
+
+/** Per-sensor settings (SPEC §3, §5). All editable in the UI. */
+export const SensorSettings = z.object({
+  role: SensorRole.default("sub_unit"),
+  voltage: positive.default(240),
+  calibrationFactor: positive.default(1),
+  clockMode: ClockMode.default("device_standard_time"),
+  /** For clockMode `fixed_offset`: minutes east of UTC (−240 = UTC−04:00). */
+  clockOffsetMinutes: z.int().min(-720).max(840).nullable().default(null),
+  dropoutMinHours: z.int().min(1).default(3),
+  edgeFactor: nonNegative.default(0.5),
+  edgeFallbackKwh: nonNegative.default(0.3),
+  edgeMinOkHours: z.int().min(1).default(168),
+  edgeDupRatio: z.number().min(1).default(2),
+  serviceAmps: positive.default(200),
+  serviceVolts: positive.default(240),
+  outlierK: positive.default(6),
+  outlierMadFloorRel: nonNegative.default(1),
+  outlierMadFloorKwh: nonNegative.default(0.2),
+  outlierWindowWeeks: z.int().min(1).default(4),
+  outlierMinSamples: z.int().min(1).default(6),
+  flatlineHours: z.int().min(2).default(6),
+});
+export type SensorSettings = z.infer<typeof SensorSettings>;
+
+const isoDate = z.iso.date();
+const cents = z.number().positive().nullable();
+
+export const PriceRow = z
+  .discriminatedUnion("plan", [
+    z.object({ plan: z.literal("tou"), prices: z.object({ off: cents, mid: cents, on: cents }) }),
+    z.object({
+      plan: z.literal("ulo"),
+      prices: z.object({ ultra_low: cents, off: cents, mid: cents, on: cents }),
+    }),
+    z.object({ plan: z.literal("tiered"), prices: z.object({ tier1: cents, tier2: cents }) }),
+  ])
+  .and(
+    z.object({
+      effectiveFrom: isoDate,
+      effectiveTo: isoDate.nullable(),
+      verified: z.boolean(),
+      source: z.string().min(1),
+    }),
+  );
+export type PriceRow = z.infer<typeof PriceRow>;
+
+export const Holiday = z.object({
+  name: z.string().min(1),
+  date: isoDate,
+  observed: isoDate,
+});
+export type Holiday = z.infer<typeof Holiday>;
+
+export const PercentRow = z.object({
+  effectiveFrom: isoDate,
+  effectiveTo: isoDate.nullable(),
+  percent: z.number().min(0).max(100),
+  source: z.string().min(1),
+});
+export type PercentRow = z.infer<typeof PercentRow>;
+
+// ── Phase 4: editable settings (SPEC §4.9) ──────────────────────────────────────────────
+
+const hourOfDay = z.int().min(0).max(24);
+const month = z.int().min(1).max(12);
+const deviceHour = z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:00$/, "YYYY-MM-DD HH:00");
+
+export const PeriodRule = z
+  .object({
+    season: z.enum(["summer", "winter", "any"]),
+    dayType: z.enum(["weekday", "weekend_holiday", "any"]),
+    fromHour: hourOfDay,
+    toHour: hourOfDay,
+    period: z.string().min(1),
+  })
+  .refine((r) => r.fromHour < r.toHour, "“From” hour must be before “to” hour");
+export type PeriodRule = z.infer<typeof PeriodRule>;
+
+const periodDefinition = <P extends [string, ...string[]]>(periods: P) =>
+  z.object({
+    plan: z.enum(["tou", "ulo", "tiered"]),
+    effectiveFrom: isoDate,
+    defaultPeriod: z.enum(periods),
+    rules: z.array(PeriodRule.and(z.object({ period: z.enum(periods) }))).max(48),
+  });
+export const TouPeriods = periodDefinition(["off", "mid", "on"]);
+export const UloPeriods = periodDefinition(["ultra_low", "off", "mid", "on"]);
+
+export const MonthRange = z
+  .object({ from: month, to: month })
+  .refine((r) => r.from <= r.to, "The summer season must start before it ends");
+
+export const TierThresholds = z.object({
+  winter: z.number().positive(),
+  summer: z.number().positive(),
+});
+
+export const ExtraHoliday = z.object({ date: isoDate, name: z.string().min(1).max(80) });
+
+export const CoachFixedCharge = z.object({
+  mode: z.enum(["not_included", "kwh_share", "half", "fixed_percent", "none"]),
+  percent: z.number().min(0).max(100).nullable().default(null),
+});
+
+/** Volumetric rates for the coach-house statement; null = derive them from the bills. */
+export const CoachRates = z
+  .object({
+    deliveryFixedPerDay: z.number().min(0),
+    deliveryCentsPerKwh: z.number().min(0),
+    regulatoryCentsPerKwh: z.number().min(0),
+  })
+  .nullable();
+
+export const Location = z.object({
+  city: z.string().max(80).nullable(),
+  latitude: z.number().min(-90).max(90).nullable(),
+  longitude: z.number().min(-180).max(180).nullable(),
+});
+
+/**
+ * Every editable app-wide setting: key → schema. A key that isn't stored uses the default the
+ * API takes from @coachpotato/core's seeds (never an invented number).
+ */
+export const SETTINGS = {
+  "instance.name": z.string().trim().min(1).max(40),
+  location: Location,
+  "tariff.periods.tou": TouPeriods,
+  "tariff.periods.ulo": UloPeriods,
+  "tariff.summer": MonthRange,
+  "tariff.tierThresholds": TierThresholds,
+  "tariff.oer": z.array(PercentRow).max(50),
+  "tariff.hst": z.array(PercentRow).max(50),
+  "holidays.extra": z.array(ExtraHoliday).max(100),
+  "holidays.removed": z.array(isoDate).max(100),
+  "plans.completeThreshold": z.number().min(0.5).max(1),
+  "coach.fixedCharge": CoachFixedCharge,
+  "coach.gapEstimation": z.boolean(),
+  "coach.rates": CoachRates,
+  "backup.nightly": z.boolean(),
+  "backup.hour": z.int().min(0).max(23),
+  "backup.keep": z.int().min(1).max(365),
+} as const;
+export type SettingKey = keyof typeof SETTINGS;
+export type SettingValue<K extends SettingKey> = z.infer<(typeof SETTINGS)[K]>;
+export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];
+
+export const OverrideOp = z.enum(["set", "scale", "exclude", "real_zero", "known_total"]);
+export const NewOverride = z.object({
+  sensorId: z.int().positive().optional(),
+  from: deviceHour,
+  to: deviceHour,
+  op: OverrideOp,
+  value: z.number().min(0).max(1_000_000).nullable(),
+  reason: z.string().trim().min(3, "Give a reason (at least 3 characters)").max(500),
+});
+export type NewOverride = z.infer<typeof NewOverride>;
+
+export const Layer = z.enum(["raw", "cleaned", "adjusted", "calibrated"]);
+export type Layer = z.infer<typeof Layer>;
+
+export const TariffPriceEdit = z.object({
+  effectiveFrom: isoDate,
+  effectiveTo: isoDate.nullable(),
+  prices: z.record(z.string(), cents),
+  verified: z.boolean(),
+  source: z.string().trim().min(1).max(300),
+});
+export type TariffPriceEdit = z.infer<typeof TariffPriceEdit>;

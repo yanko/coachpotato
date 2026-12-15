@@ -1,0 +1,27 @@
+# Production stack with the published image (a non-Unraid host, or Unraid's Compose Manager):
+#   docker compose -f compose.prod.yaml up -d
+# Paths default to ./.data/prod (ignored by git); set COACHPOTATO_CONFIG / COACHPOTATO_INBOX for real
+# folders. COACHPOTATO_IMAGE overrides the image, e.g. a locally built coachpotato:dev.
+name: coachpotato
+
+services:
+  coachpotato:
+    image: ${COACHPOTATO_IMAGE:-ghcr.io/yanko/coachpotato:latest}
+    container_name: coachpotato
+    restart: unless-stopped
+    ports:
+      - "${COACHPOTATO_PORT:-8080}:8080"
+    environment:
+      PUID: ${PUID:-99}
+      PGID: ${PGID:-100}
+      UMASK: ${UMASK:-022}
+      TZ: ${TZ:-America/Toronto}
+      # Set when a reverse proxy you control sits in front (true, a hop count or its address).
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - ${COACHPOTATO_CONFIG:-./.data/prod/config}:/config
+      - ${COACHPOTATO_INBOX:-./.data/prod/inbox}:/inbox
+      # Optional second backup copy on another disk or share (used automatically when mapped):
+      # - /path/to/other/share/coachpotato-backups:/backup-copy
+    # The image has its own HEALTHCHECK (GET /api/health).

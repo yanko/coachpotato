@@ -1,0 +1,23 @@
+// Starts the API serving the built web app on a fresh, temporary database (Playwright webServer).
+// Cross-platform: plain Node, no shell.
+import { spawn } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const here = import.meta.dirname;
+const configDir = mkdtempSync(join(tmpdir(), "coachpotato-e2e-"));
+const child = spawn(process.execPath, [resolve(here, "../../api/src/main.ts")], {
+  stdio: "inherit",
+  env: {
+    ...process.env,
+    PORT: process.env.E2E_PORT ?? "8099",
+    HOST: "127.0.0.1",
+    CONFIG_DIR: configDir,
+    INBOX_DIR: "",
+    WEB_DIST: resolve(here, "../dist"),
+    LOG_LEVEL: "warn",
+  },
+});
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => child.kill(sig));
+child.on("exit", (code) => process.exit(code ?? 0));

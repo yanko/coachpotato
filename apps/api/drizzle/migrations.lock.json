@@ -1,0 +1,25 @@
+{
+  "note": "Append-only. Never edit; see CLAUDE.md (migrations).",
+  "migrations": [
+    {
+      "tag": "0000_init",
+      "when": 1797289467296,
+      "sha256": "a67aed624c257e99020420705d4ba805d39453c9ac02dedc4dd7bda66acc920d"
+    },
+    {
+      "tag": "0001_audit_append_only",
+      "when": 1797289467455,
+      "sha256": "56f63d20e790d7f48097e1e3d037f6711b2df311feebb768a9f66736a8897ece"
+    },
+    {
+      "tag": "0002_phase4_overrides_settings",
+      "when": 1797293740304,
+      "sha256": "f3c7624ef115a0393854685bda893c6555afd6fd5ddfa5cf3bcfa4dfb750ff41"
+    },
+    {
+      "tag": "0003_green_button_bills",
+      "when": 1797306428650,
+      "sha256": "74d92ec2dbaa5347aeb077254804b6a56859f793c2fb718dbda5944176c81a39"
+    }
+  ]
+}

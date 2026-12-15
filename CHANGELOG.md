@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Planned
+- Replace ExcelJS (unlicensed `buffers` dep, deprecated transitive deps).
+
+## [0.1.0] - 2026-12-14
+
+First public version.
+
+### Changed
+- Renamed from Wattson before first release.
+
+### Added
+- Parsers for Efergy E-Max `HH.CSV`, `DD.CSV` and `MM.CSV`, the hourly sheet of a TOU calculator workbook (`.xlsx`), and Hydro One Green Button XML (hourly intervals with cost, TOU code and quality, plus bill summaries).
+- Data-quality engine: gaps, dropouts, duplicates, suspect edges, outliers, flat-lines, DST anomalies, daily and monthly cross-checks, coverage and a health score.
+- Tariff engine: effective-dated TOU, ULO and tiered prices from OEB sources, OEB holidays with the weekend rule, coverage-scaled tier thresholds, OER and HST, and the bill formula.
+- Clock modes (fixed EST, fixed offset, Toronto wall time) and clock-offset detection against the meter.
+- Shared-meter support: main house = meter − clamp, delivery and regulatory rates derived from bills, a per-month or per-bill sub-unit statement, and optional gap estimation. With a sub-unit clamp, plan advice (Dashboard card, Costs default) comes from the whole account's meter; the clamp view is labelled informational.
+- API (Fastify + SQLite): first-run admin, sessions, CSRF, login lockout, audit log, dry-run uploads, watched inbox, idempotent merges and conflict review.
+- Web UI: dashboard, usage, costs and plans, coach house, data health, adjustments, imports, Hydro One guide and settings; light, dark and phone layouts; every chart with a table and CSV view.
+- Overrides with layers (raw, cleaned, adjusted, calibrated), Excel export, backups, restore, rebuild from raw files, and a recovery CLI.
+- Synthetic, deterministic test fixtures and golden tests; MIT licence and third-party notices.
+- Production image `ghcr.io/yanko/coachpotato` for `linux/amd64` and `linux/arm64`: Debian slim with Node 26, better-sqlite3 compiled from source, non-root (`PUID`/`PGID`/`UMASK`/`TZ`), health check, migrations on start after a `pre_migrate` backup, optional `/backup-copy` second backup folder.
+- Unraid template (`unraid/coachpotato.xml`), `compose.prod.yaml` and `docs/DEPLOY-UNRAID.md`.
+- Release workflow: native multi-arch builds, an AVX2-free gate under QEMU `SandyBridge` with negative and positive controls (`scripts/ops6.mjs`), provenance attestation and SBOM.
+
+[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/yanko/coachpotato/releases/tag/v0.1.0

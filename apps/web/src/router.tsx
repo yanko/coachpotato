@@ -1,0 +1,157 @@
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  ErrorComponent,
+  type ErrorComponentProps,
+  Outlet,
+  redirect,
+} from "@tanstack/react-router";
+import { z } from "zod";
+import { AppLayout } from "./components/layout";
+import { isUnavailable, ServerUnavailable } from "./components/server-status";
+import { q, queryClient } from "./lib/queries";
+import { AdjustmentsPage } from "./pages/adjustments";
+import { CoachPage } from "./pages/coach";
+import { CostsPage } from "./pages/costs";
+import { DashboardPage } from "./pages/dashboard";
+import { GuidePage } from "./pages/guide";
+import { HealthPage } from "./pages/health";
+import { ImportsPage } from "./pages/imports";
+import { LoginPage } from "./pages/login";
+import { SETTINGS_TABS, SettingsPage } from "./pages/settings";
+import { SetupPage } from "./pages/setup";
+import { UsagePage } from "./pages/usage";
+
+const rootRoute = createRootRoute({ component: Outlet });
+
+const setupRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/setup",
+  validateSearch: z.object({ step: z.coerce.number().int().min(1).max(3).optional() }),
+  beforeLoad: async () => {
+    const { needsSetup } = await queryClient.fetchQuery(q.setup());
+    if (!needsSetup) {
+      // The wizard's later steps need the admin who just signed in.
+      const me = await queryClient.fetchQuery(q.me());
+      if (!me) throw redirect({ to: "/login" });
+    }
+  },
+  component: SetupPage,
+});
+
+const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/login",
+  validateSearch: z.object({ redirect: z.string().optional() }),
+  beforeLoad: async () => {
+    const { needsSetup } = await queryClient.fetchQuery(q.setup());
+    if (needsSetup) throw redirect({ to: "/setup" });
+  },
+  component: LoginPage,
+});
+
+const appRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: "app",
+  beforeLoad: async ({ location }) => {
+    const { needsSetup } = await queryClient.fetchQuery(q.setup());
+    if (needsSetup) throw redirect({ to: "/setup" });
+    const me = await queryClient.fetchQuery(q.me());
+    if (!me) throw redirect({ to: "/login", search: { redirect: location.href } });
+    return { user: me.user };
+  },
+  component: AppLayout,
+});
+
+const dashboardRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/",
+  component: DashboardPage,
+});
+const usageRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/usage",
+  component: UsagePage,
+});
+const healthRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/health",
+  component: HealthPage,
+});
+const importsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/imports",
+  component: ImportsPage,
+});
+const coachRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/coach",
+  component: CoachPage,
+});
+const costsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/costs",
+  component: CostsPage,
+});
+const hourText = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+  .optional()
+  .catch(undefined);
+const adjustmentsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/adjustments",
+  validateSearch: z.object({ from: hourText, to: hourText }),
+  component: AdjustmentsPage,
+});
+const settingsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/settings",
+  validateSearch: z.object({
+    tab: z
+      .enum(SETTINGS_TABS.map((t) => t.id) as [string, ...string[]])
+      .optional()
+      .catch(undefined),
+  }),
+  component: SettingsPage,
+});
+const guideRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/guide",
+  component: GuidePage,
+});
+
+export const routeTree = rootRoute.addChildren([
+  setupRoute,
+  loginRoute,
+  appRoute.addChildren([
+    dashboardRoute,
+    usageRoute,
+    healthRoute,
+    importsRoute,
+    costsRoute,
+    coachRoute,
+    adjustmentsRoute,
+    guideRoute,
+    settingsRoute,
+  ]),
+]);
+
+function RouteError({ error }: ErrorComponentProps) {
+  if (isUnavailable(error)) return <ServerUnavailable />;
+  return <ErrorComponent error={error} />;
+}
+
+export const router = createRouter({
+  routeTree,
+  defaultErrorComponent: RouteError,
+  defaultPreload: "intent",
+  scrollRestoration: true,
+});
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router;
+  }
+}

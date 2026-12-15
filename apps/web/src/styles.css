@@ -1,0 +1,140 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * shadcn/ui (new-york, neutral) tokens. Card = chart surface: #ffffff light / #191919 dark,
+ * the surfaces the chart palette below is validated against (dataviz reference palette).
+ */
+:root {
+  --radius: 0.625rem;
+  --background: oklch(0.985 0 0);
+  --foreground: oklch(0.205 0 0);
+  --card: #ffffff;
+  --card-foreground: oklch(0.205 0 0);
+  --popover: #ffffff;
+  --popover-foreground: oklch(0.205 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.96 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.96 0 0);
+  --muted-foreground: oklch(0.48 0 0);
+  --accent: oklch(0.95 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.91 0 0);
+  --input: oklch(0.91 0 0);
+  --ring: oklch(0.708 0 0);
+
+  /* chart roles (dataviz reference palette, light steps) */
+  --chart-text: #191919;
+  --chart-text-2: #666666;
+  --chart-grid: #e6e6e6;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --seq-0: #cce3fd;
+  --seq-1: #84b9f3;
+  --seq-2: #338ced;
+  --seq-3: #1b64be;
+  --seq-4: #0e3d7e;
+  --missing: #d4d4d4;
+  --missing-ink: #a3a3a3;
+  --status-good: #0aac23;
+  --status-warning: #fbb315;
+  --status-serious: #f18a59;
+  --status-critical: #dc3c3d;
+}
+
+.dark {
+  --background: #111111;
+  --foreground: #efefef;
+  --card: #191919;
+  --card-foreground: #efefef;
+  --popover: #191919;
+  --popover-foreground: #efefef;
+  --primary: #efefef;
+  --primary-foreground: #191919;
+  --secondary: #262626;
+  --secondary-foreground: #efefef;
+  --muted: #262626;
+  --muted-foreground: #a3a3a3;
+  --accent: #2a2a2a;
+  --accent-foreground: #efefef;
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: #2e2e2e;
+  --input: #3a3a3a;
+  --ring: #6b6b6b;
+
+  --chart-text: #efefef;
+  --chart-text-2: #9c9c9c;
+  --chart-grid: #2e2e2e;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --seq-0: #0e3d7e;
+  --seq-1: #1757ac;
+  --seq-2: #2370cd;
+  --seq-3: #519ced;
+  --seq-4: #b6d5f8;
+  --missing: #3a3a3a;
+  --missing-ink: #5c5c5c;
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-missing: var(--missing);
+  --color-status-good: var(--status-good);
+  --color-status-warning: var(--status-warning);
+  --color-status-serious: var(--status-serious);
+  --color-status-critical: var(--status-critical);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "tnum" 1;
+  }
+}
+
+/* Swatch for "no data" in legends: hatched, so it never reads as a low value. */
+.swatch-missing {
+  background: repeating-linear-gradient(45deg, var(--missing) 0 3px, var(--missing-ink) 3px 4px);
+}

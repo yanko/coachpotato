@@ -1,0 +1,64 @@
+# Development stack (SPEC 8.1): `docker compose up`, then open http://localhost:5173
+# (Vite with HMR, proxying /api to the API on :8080).
+# The first start installs dependencies and compiles better-sqlite3 (a few minutes); later
+# starts reuse the named volumes and only reinstall when the lockfile or a package.json changed.
+# Fixed project name, so volumes are coachpotato_* whatever the folder is called.
+name: coachpotato
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/dev.Dockerfile
+    working_dir: /app
+    # Installs dependencies when pnpm-lock.yaml or a package.json changed since the last start,
+    # then runs `pnpm dev`: `docker compose restart api` picks up new dependencies.
+    command: ["node", "scripts/dev-start.mjs"]
+    environment:
+      TZ: America/Toronto
+      PNPM_STORE_DIR: /pnpm-store
+      HOST: 0.0.0.0
+      PORT: "8080"
+      CONFIG_DIR: /config
+      INBOX_DIR: /inbox
+      INBOX_POLL_MS: "3000"
+      LOG_LEVEL: info
+      VITE_HOST: 0.0.0.0
+      # Set to 1 if file changes aren't picked up (bind mounts without events).
+      COACHPOTATO_POLL_WATCH: "0"
+    ports:
+      - "5173:5173"
+      - "8080:8080"
+    volumes:
+      - .:/app
+      # Linux node_modules must not mix with the host's (native modules differ per OS).
+      - node_modules:/app/node_modules
+      - node_modules_api:/app/apps/api/node_modules
+      - node_modules_web:/app/apps/web/node_modules
+      - node_modules_core:/app/packages/core/node_modules
+      - node_modules_schema:/app/packages/schema/node_modules
+      - pnpm_store:/pnpm-store
+      - config:/config
+      # Drop Efergy/xlsx/Green Button files here to import them.
+      - ./.data/inbox:/inbox
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 300s
+      retries: 3
+
+volumes:
+  node_modules:
+  node_modules_api:
+  node_modules_web:
+  node_modules_core:
+  node_modules_schema:
+  pnpm_store:
+  config:

@@ -1,0 +1,44 @@
+name: Bug report
+description: Something doesn't work or shows the wrong number.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Please don't attach real exports** (Efergy CSVs, Green Button XML). They describe your household, and the Green Button customer file contains your name and account. Describe the data instead (timestamps, row counts, the header line with the sensor ID replaced), or reproduce with the synthetic fixtures.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Import ... 2. Open ... 3. See ..."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Coach Potato version or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: How do you run it?
+      options: [Unraid, Docker Compose, pnpm dev, Other]
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: E-Max firmware (from the device label), if relevant
+      placeholder: EFS005E_V122
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (remove anything personal)
+      render: text

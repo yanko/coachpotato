@@ -1,0 +1,131 @@
+# Deploying Coach Potato on Unraid
+
+Coach Potato ships as one Docker image, `ghcr.io/yanko/coachpotato`, for `linux/amd64` and `linux/arm64`. The amd64 image runs on older CPUs without AVX2 (Sandy Bridge and later); every release has to pass that check before it's published. The image is public, so Unraid needs no registry login.
+
+Tags:
+- `:0.1.0` (a version, recommended): updates happen when you choose to change the tag.
+- `:latest`: follows every release; Unraid's "check for updates" offers it automatically.
+
+---
+
+## 1. First install
+
+### 1.1 Shares (once)
+1. **Shares → Add Share**, name it `coachpotato-inbox`. This is the watched folder: Efergy CSVs and Green Button XML files copied here are imported automatically (then moved to `processed/` or `failed/`). Export it over SMB if you want to drop files from a PC.
+2. Recommended: a share for the **second backup copy** on a different device from `appdata` (see [section 5](#5-why-a-second-backup-copy-on-another-share)), e.g. `backups`.
+
+`appdata` already exists on a standard Unraid install.
+
+### 1.2 Add the template (once)
+Either:
+- **Flash share:** download [`unraid/coachpotato.xml`](https://raw.githubusercontent.com/yanko/coachpotato/main/unraid/coachpotato.xml) and save it as `config/plugins/dockerMan/templates-user/my-coachpotato.xml` on the `flash` share; or
+- **Terminal** (Unraid's `>_` button):
+  ```bash
+  wget -O /boot/config/plugins/dockerMan/templates-user/my-coachpotato.xml https://raw.githubusercontent.com/yanko/coachpotato/main/unraid/coachpotato.xml
+  ```
+
+### 1.3 Create the container
+1. **Docker** tab → **Add Container**.
+2. **Template** → under *User templates* pick **coachpotato**.
+3. Check the fields:
+
+   | Field | Default | Notes |
+   |---|---|---|
+   | Repository | `ghcr.io/yanko/coachpotato:latest` | Replace `latest` with a version (e.g. `0.1.0`) to update only when you choose |
+   | WebUI port | `8080` | Change the **host** port if another container uses 8080 |
+   | Config | `/mnt/user/appdata/coachpotato` | Database, archived raw files, backups |
+   | Inbox | `/mnt/user/coachpotato-inbox` | The share from 1.1 |
+   | Backup copy (another share) | empty | e.g. `/mnt/user/backups/coachpotato`; every backup is copied here as well |
+   | PUID / PGID | `99` / `100` | *Show more settings*. Unraid's `nobody:users`; the app never runs as root |
+   | UMASK, TZ, TRUST_PROXY, UPLOAD_MAX_MB, LOG_LEVEL | | *Show more settings*; the defaults are fine |
+
+4. **Apply**. Unraid pulls the image (about 100 MB) and starts the container.
+5. After a minute the Docker tab shows the container as **healthy** (the image checks `/api/health` itself).
+
+### 1.4 First run
+1. Click the container icon → **WebUI** (or open `http://<server>:8080`).
+2. The setup page asks for an **admin** username and password. There's no default account.
+3. Import data: **Imports** → drop `HH.CSV`, `DD.CSV`, `MM.CSV` from the E-Max USB stick (and the Hydro One Green Button XML if you have it), or copy them into the inbox share.
+4. **Settings → Backups**: check that nightly backups are on and, if you mapped a backup copy folder, that the page says "New backups are also copied to /backup-copy".
+
+---
+
+## 2. Updating
+
+**With `:latest`:** Docker tab → **Check for updates** → **apply update** on `coachpotato`.
+
+**With a version tag:** click the icon → **Edit** → change the tag in *Repository* (e.g. `0.1.0` → `0.2.0`) → **Apply**.
+
+On start, the new version checks the database. If the update brings database migrations, it first writes a backup, `/config/backups/coachpotato-…-pre_migrate.zip` (also copied to the backup share), then migrates. The container log (icon → **Logs**) shows one line naming the migrations and the backup. Migrations run in one transaction: if one fails, nothing changes, the container stops, and the log says which migration failed and which backup to restore if you want to go back.
+
+---
+
+## 3. Rollback
+
+1. Icon → **Edit** → set *Repository* back to the previous version (e.g. `ghcr.io/yanko/coachpotato:0.1.0`) → **Apply**.
+2. If the newer version had migrated the database, restore the backup it took **before** migrating, so the data matches the older version:
+   - **In the app:** Settings → Backups → find the backup labelled **Before an upgrade** (`…-pre_migrate.zip`) from that update → **Restore**. A safety backup of the current state is taken first.
+   - **Or from the terminal:**
+     ```bash
+     docker exec coachpotato coachpotato restore /config/backups/<name>-pre_migrate.zip
+     ```
+3. Anything imported after the update isn't in that backup. Copy those files into the inbox again (they're in the inbox's `processed/` folder) or upload them.
+
+If the update failed during migration, step 1 is enough: the database was left unchanged.
+
+---
+
+## 4. Offline install (no access to GHCR)
+
+On a Mac or PC with Docker:
+```bash
+docker pull --platform linux/amd64 ghcr.io/yanko/coachpotato:0.1.0
+```
+```bash
+docker save --platform linux/amd64 -o coachpotato-0.1.0-amd64.tar ghcr.io/yanko/coachpotato:0.1.0
+```
+(`--platform linux/amd64` matters on Apple silicon and other arm64 machines: Unraid needs the amd64 variant.)
+
+Copy the `.tar` to any share on the server, then in Unraid's terminal:
+```bash
+docker load -i /mnt/user/<share>/coachpotato-0.1.0-amd64.tar
+```
+
+Create or edit the container as in section 1.3 with *Repository* set to exactly `ghcr.io/yanko/coachpotato:0.1.0`. Unraid tries to pull the image on **Apply**; without access to GHCR that pull fails and the error is shown, and the container is then created from the image you loaded. Check on the Docker tab that it starts and turns healthy; if it wasn't created, `docker image ls ghcr.io/yanko/coachpotato` should list the loaded image and its tag must match *Repository* exactly.
+
+---
+
+## 5. Why a second backup copy on another share
+
+Backups are written to `/config/backups`, which lives in `appdata`, on the same device as the database. That protects against mistakes (a bad import, an update you want to undo) but not against losing that device: if the pool or disk holding `appdata` fails or is corrupted, the database **and** its backups go together. And if the array has no parity, or `appdata` sits on a single-device pool, nothing else protects it.
+
+Map **Backup copy** to a share whose files live on a different device: the array when `appdata` is on a cache pool, another pool, or a NAS mounted with Unassigned Devices. Every backup (nightly, manual, before an update, before a restore) is then also written there. The app checks that the folder is writable on start and warns in the log if it isn't; a backup fails visibly rather than silently skipping the copy.
+
+---
+
+## 6. Command line
+
+From Unraid's terminal (or the container's console):
+```bash
+docker exec coachpotato coachpotato backup
+```
+Other commands: `restore <zip>`, `rebuild`, `reset-admin-password [user]`, `factory-reset --confirm <instance name>`. They run as the app's user, not root, so file ownership in `appdata` stays right.
+
+---
+
+## 7. Other ways to run it
+
+- **Compose Manager plugin** (or any Docker host): `compose.prod.yaml` in the repository runs the same image; set `COACHPOTATO_CONFIG` and `COACHPOTATO_INBOX` to real paths and uncomment the backup-copy line.
+- **A private image** (if you build your own): create a GitHub token with `read:packages` and run `docker login ghcr.io` in Unraid's terminal. Unraid keeps `/root` in RAM, so the login is lost on reboot; a public image avoids that.
+
+---
+
+## 8. Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Container won't start, log says the port is in use | Edit → change the **host** side of *WebUI port* |
+| Log warns the inbox (or backup copy) isn't writable | The share must be writable by `PUID:PGID` (99:100 by default). Fix permissions with **Tools → New Permissions** on that share, or set PUID/PGID to the share's owner |
+| `refusing to run as root (PUID=0)` | Set PUID to a normal user id (99 is Unraid's default) |
+| Container stops after an update, log names a failed migration | Roll back (section 3, step 1) and report the log line |
+| Lost the admin password | `docker exec coachpotato coachpotato reset-admin-password` prints a new one |

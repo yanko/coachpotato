@@ -1,0 +1,217 @@
+import type { RouteOptions } from "fastify";
+import { describe, expect, it } from "vitest";
+import { GENESIS, verifyAudit, writeAudit } from "../src/audit.ts";
+import { openDb } from "../src/db/index.ts";
+import { auditRowsFor, fixture, makeApp, multipart, PASSWORD, setupAdmin } from "./helpers.ts";
+
+const sys = { type: "system" as const, name: "test" };
+
+function seed(n = 5) {
+  const db = openDb(":memory:");
+  for (let i = 0; i < n; i++) writeAudit(db, { actor: sys, action: `test.${i}`, after: { i } });
+  return db;
+}
+
+describe("AUD-1 hash chain", () => {
+  it("chains from genesis and verifies", () => {
+    const db = seed();
+    const rows = db.$client.prepare("SELECT prev_hash, hash FROM audit_log ORDER BY id").all() as {
+      prev_hash: string;
+      hash: string;
+    }[];
+    expect(rows[0]?.prev_hash).toBe(GENESIS);
+    for (let i = 1; i < rows.length; i++) expect(rows[i]?.prev_hash).toBe(rows[i - 1]?.hash);
+    expect(verifyAudit(db)).toEqual({ ok: true, rows: 5, headHash: rows.at(-1)?.hash });
+  });
+
+  it("SQLite refuses UPDATE and DELETE on audit_log", () => {
+    const db = seed();
+    expect(() =>
+      db.$client.prepare("UPDATE audit_log SET action = 'x' WHERE id = 2").run(),
+    ).toThrow(/append-only/);
+    expect(() => db.$client.prepare("DELETE FROM audit_log WHERE id = 2").run()).toThrow(
+      /append-only/,
+    );
+  });
+
+  it("detects an edited row (tampering that bypasses the triggers)", () => {
+    const db = seed();
+    db.$client.exec("DROP TRIGGER audit_log_no_update");
+    db.$client.prepare(`UPDATE audit_log SET after_json = '{"i":99}' WHERE id = 3`).run();
+    expect(verifyAudit(db)).toMatchObject({
+      ok: false,
+      brokenAt: { id: 3, reason: "hash_mismatch" },
+    });
+  });
+
+  it("detects a row edited together with its own hash (breaks the next link)", () => {
+    const db = seed();
+    db.$client.exec("DROP TRIGGER audit_log_no_update");
+    db.$client.prepare("UPDATE audit_log SET hash = ? WHERE id = 3").run("f".repeat(64));
+    expect(verifyAudit(db)).toMatchObject({
+      ok: false,
+      brokenAt: { id: 3, reason: "hash_mismatch" },
+    });
+  });
+
+  it("detects a deleted row", () => {
+    const db = seed();
+    db.$client.exec("DROP TRIGGER audit_log_no_delete");
+    db.$client.prepare("DELETE FROM audit_log WHERE id = 2").run();
+    expect(verifyAudit(db)).toMatchObject({
+      ok: false,
+      brokenAt: { id: 3, reason: "chain_break" },
+    });
+  });
+
+  it("verify and CSV export over the API", async () => {
+    const { app } = await makeApp();
+    const s = await setupAdmin(app);
+    const v = await app.inject({ url: "/api/audit/verify", headers: { cookie: s.cookie } });
+    expect(v.json()).toMatchObject({ ok: true, rows: 2 }); // tariff.seed + auth.setup
+    const csv = await app.inject({ url: "/api/audit/export.csv", headers: { cookie: s.cookie } });
+    expect(csv.headers["content-type"]).toContain("text/csv");
+    const lines = csv.body.trim().split("\r\n");
+    expect(lines[0]).toMatch(/^id,ts,actor_type|^id,ts,actorType/);
+    expect(lines).toHaveLength(3);
+    expect(lines[2]).toContain("auth.setup_admin");
+    const list = await app.inject({ url: "/api/audit?limit=10", headers: { cookie: s.cookie } });
+    expect(list.json().entries[0].action).toBe("auth.setup_admin");
+  });
+});
+
+/**
+ * Acceptance: every mutating endpoint writes an audit row. Routes are discovered from the app,
+ * so a new mutating route fails this test until it has a sample request here.
+ */
+describe("AUD-1 every mutating endpoint is audited", () => {
+  const SAMPLES: Record<
+    string,
+    (ctx: { sensorId: number }) => { url: string; payload?: unknown; multipart?: boolean }
+  > = {
+    "POST /api/setup": () => ({
+      url: "/api/setup",
+      payload: { username: "second", password: PASSWORD },
+    }),
+    "POST /api/auth/login": () => ({
+      url: "/api/auth/login",
+      payload: { username: "admin", password: PASSWORD },
+    }),
+    "POST /api/auth/logout": () => ({ url: "/api/auth/logout" }),
+    "POST /api/auth/password": () => ({
+      url: "/api/auth/password",
+      payload: { currentPassword: PASSWORD, newPassword: PASSWORD },
+    }),
+    "POST /api/imports": () => ({ url: "/api/imports?dryRun=true", multipart: true }),
+    "PATCH /api/sensors/:id": ({ sensorId }) => ({
+      url: `/api/sensors/${sensorId}`,
+      payload: { name: "Coach house" },
+    }),
+    "POST /api/sensors/:id/clock": ({ sensorId }) => ({
+      url: `/api/sensors/${sensorId}/clock`,
+      payload: { clockMode: "device_standard_time" },
+    }),
+    "PUT /api/settings/:key": () => ({
+      url: "/api/settings/plans.completeThreshold",
+      payload: { value: 0.9 },
+    }),
+    "POST /api/tariffs": () => ({
+      url: "/api/tariffs",
+      payload: {
+        plan: "tou",
+        effectiveFrom: "2099-01-01",
+        effectiveTo: null,
+        prices: { off: null, mid: null, on: null },
+        verified: false,
+        source: "test",
+      },
+    }),
+    "PATCH /api/tariffs/:id": () => ({
+      url: "/api/tariffs/999999",
+      payload: {
+        effectiveFrom: "2099-01-01",
+        effectiveTo: null,
+        prices: {},
+        verified: false,
+        source: "x",
+      },
+    }),
+    "POST /api/overrides": () => ({
+      url: "/api/overrides",
+      payload: {
+        from: "2026-10-01 00:00",
+        to: "2026-10-01 05:00",
+        op: "real_zero",
+        value: null,
+        reason: "away",
+      },
+    }),
+    "POST /api/overrides/:id/revert": () => ({ url: "/api/overrides/1/revert" }),
+    "POST /api/backups": () => ({ url: "/api/backups" }),
+    "POST /api/backups/:name/restore": () => ({
+      url: "/api/backups/nope.zip/restore",
+      payload: { confirm: true },
+    }),
+    "POST /api/backups/restore-upload": () => ({ url: "/api/backups/restore-upload" }),
+    "POST /api/maintenance/rebuild": () => ({
+      url: "/api/maintenance/rebuild",
+      payload: { confirm: true },
+    }),
+    "POST /api/maintenance/factory-reset": () => ({
+      url: "/api/maintenance/factory-reset",
+      payload: { confirm: "not the name" },
+    }),
+    "POST /api/control/:command": () => ({ url: "/api/control/backup", payload: {} }),
+  };
+
+  it("covers every route, signed in and not", async () => {
+    const routes: RouteOptions[] = [];
+    const { app, db } = await makeApp({}, (r) => routes.push(r));
+    const mutating = routes.flatMap((r) =>
+      (Array.isArray(r.method) ? r.method : [r.method])
+        .filter((m) => ["POST", "PUT", "PATCH", "DELETE"].includes(m))
+        .map((m) => `${m} ${r.url}`),
+    );
+    expect(mutating.sort()).toEqual(Object.keys(SAMPLES).sort());
+
+    const admin = await setupAdmin(app);
+    const mp = multipart([{ name: "HH.CSV", bytes: fixture("HH.CSV") }]);
+    await app.inject({
+      method: "POST",
+      url: "/api/imports?dryRun=false",
+      payload: mp.payload,
+      headers: { ...mp.headers, ...admin.headers },
+    });
+    const sensorId = (db.$client.prepare("SELECT id FROM sensors").get() as { id: number }).id;
+
+    let session: Awaited<ReturnType<typeof setupAdmin>> | undefined;
+    for (const key of mutating) {
+      const method = key.split(" ")[0] as "POST" | "PATCH";
+      const sample = SAMPLES[key]?.({ sensorId });
+      if (!sample) throw new Error(`no sample for ${key}`);
+      const body = sample.multipart
+        ? multipart([{ name: "DD.CSV", bytes: fixture("DD.CSV") }])
+        : undefined;
+      for (const signedIn of [false, true]) {
+        // Logout and password change end sessions; otherwise one login serves (rate limit).
+        if (signedIn && !session) session = await (await import("./helpers.ts")).login(app);
+        const s = signedIn ? session : undefined;
+        if (signedIn && /logout|password/.test(key)) session = undefined;
+        const res = await app.inject({
+          method,
+          url: sample.url,
+          payload: body ? body.payload : (sample.payload as object | undefined),
+          headers: { ...(body?.headers ?? {}), ...(s?.headers ?? {}) },
+        });
+        const rid = res.headers["x-request-id"] as string;
+        const rows = auditRowsFor(db, rid);
+        expect(rows.length, `${key} signedIn=${signedIn} → ${res.statusCode}`).toBeGreaterThan(0);
+        expect(
+          rows.map((r) => r.action),
+          key,
+        ).not.toContain("request.unaudited");
+      }
+    }
+    expect(verifyAudit(db).ok).toBe(true);
+  });
+});

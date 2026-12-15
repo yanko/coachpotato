@@ -1,0 +1,464 @@
+/**
+ * Typed client for the Coach Potato API. Response shapes come from @coachpotato/core (type-only
+ * imports; nothing from core is bundled into the web app).
+ */
+
+import type {
+  Band,
+  DayPoint,
+  HourlyPoint,
+  IssueGroup,
+  LayerChanges,
+  OverrideEffect,
+  Overview,
+  PlanComparison,
+  QualityClass,
+} from "@coachpotato/core";
+import type { SettingKey, SettingValue } from "@coachpotato/schema";
+
+export class ApiError extends Error {
+  /** HTTP status; 0 when the request never got an answer (network error). */
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+  /** The server couldn't be reached or a proxy in front of it is failing. */
+  get unavailable(): boolean {
+    return this.status === 0 || this.status === 502 || this.status === 503 || this.status === 504;
+  }
+}
+
+let csrfToken: string | null = null;
+export const setCsrf = (t: string | null) => {
+  csrfToken = t;
+};
+
+async function request<T>(method: string, url: string, body?: unknown | FormData): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (method !== "GET" && csrfToken) headers["x-csrf-token"] = csrfToken;
+  let payload: BodyInit | undefined;
+  if (body instanceof FormData) payload = body;
+  else if (body !== undefined) {
+    headers["content-type"] = "application/json";
+    payload = JSON.stringify(body);
+  }
+  let res: Response;
+  try {
+    res = await fetch(url, { method, headers, body: payload, credentials: "same-origin" });
+  } catch {
+    throw new ApiError(0, "Server unavailable");
+  }
+  const text = await res.text();
+  let json: unknown = null;
+  if (text && res.headers.get("content-type")?.includes("json")) {
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = null;
+    }
+  }
+  if (!res.ok && (res.status === 502 || res.status === 503 || res.status === 504)) {
+    throw new ApiError(res.status, "Server unavailable");
+  }
+  if (!res.ok) {
+    const msg =
+      (json as { error?: string; message?: string } | null)?.error ??
+      (json as { message?: string } | null)?.message ??
+      res.statusText;
+    throw new ApiError(res.status, msg);
+  }
+  return json as T;
+}
+
+export const api = {
+  get: <T>(url: string) => request<T>("GET", url),
+  post: <T>(url: string, body?: unknown) => request<T>("POST", url, body),
+  patch: <T>(url: string, body?: unknown) => request<T>("PATCH", url, body),
+  put: <T>(url: string, body?: unknown) => request<T>("PUT", url, body),
+  upload: <T>(url: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return request<T>("POST", url, fd);
+  },
+};
+
+export interface User {
+  id: number;
+  username: string;
+  role: "admin" | "editor" | "viewer";
+}
+export interface AuthResponse {
+  user: User;
+  csrfToken: string;
+}
+
+export interface SensorView {
+  id: number;
+  name: string;
+  externalId: string;
+  kind: "ct" | "meter";
+  settings: {
+    clockMode: ClockMode;
+    clockOffsetMinutes: number | null;
+    role: string;
+    calibrationFactor: number;
+    voltage: number;
+    dropoutMinHours: number;
+    edgeFactor: number;
+    outlierK: number;
+    serviceAmps: number;
+  };
+}
+
+export interface OverviewResponse {
+  sensor: SensorView | null;
+  overview?: Overview;
+  issueGroups?: IssueGroup[];
+  conflicts?: number;
+  lastImport?: { at: string; filename: string } | null;
+  lastHourlyReading?: string | null;
+  costs?:
+    | (Pick<PlanComparison, "pricesAsOf" | "all" | "complete" | "cheapest" | "unpricedKwh"> & {
+        /** "account": the comparison is on the utility meter (the clamp is a sub-unit on it). */
+        source: "sensor" | "account";
+        sensorId: number;
+        months: { month: string; kwh: number; coverage: number; incomplete: boolean }[];
+      })
+    | null;
+}
+
+export interface HourlyResponse {
+  sensor: SensorView | null;
+  from?: string;
+  to?: string;
+  range?: { first: string; last: string } | null;
+  points?: HourlyPoint[];
+  bands?: Band[];
+}
+export interface DailyResponse {
+  sensor: SensorView | null;
+  days?: DayPoint[];
+}
+export interface HeatmapResponse {
+  sensor: SensorView | null;
+  dates?: string[];
+  cells?: [number, number, number | null][];
+}
+export interface CostsResponse {
+  sensor: SensorView | null;
+  prices?: "current" | "historical";
+  comparison?: PlanComparison | null;
+}
+
+export interface QualityIssueRow {
+  id: number;
+  sensorId: number;
+  kind: string;
+  start: string;
+  end: string;
+  hours: number;
+  kwhAffected: number;
+  excluded: boolean;
+  detail: string | null;
+}
+export interface QualitySummaryResponse {
+  sensor: SensorView | null;
+  overview?: Overview;
+  groups?: IssueGroup[];
+  issues?: QualityIssueRow[];
+  days?: {
+    date: string;
+    coverage: number;
+    kwh: number | null;
+    gapHours: number;
+    dropoutHours: number;
+    excludedHours: number;
+  }[];
+}
+
+export interface ImportDiff {
+  rows: number;
+  keys: number;
+  new: number;
+  identical: number;
+  conflicting: number;
+  duplicatesInFile: number;
+  dropoutHours: number | null;
+  gapHours: number | null;
+}
+export interface ImportResult {
+  filename: string;
+  sha256: string;
+  status: "dry_run" | "imported" | "already_imported" | "rejected";
+  kind?: "efergy_csv" | "xlsx" | "espi_xml";
+  granularity?: "hour" | "day" | "month";
+  sensors?: string[];
+  range?: { start: string; end: string };
+  diff?: ImportDiff;
+  skippedRows?: number;
+  errors?: { line: number; message: string }[];
+  message?: string;
+  conflictSamples?: { sensor: string; periodKey: string; existing: number; incoming: number }[];
+}
+export interface SourceFile {
+  id: number;
+  filename: string;
+  kind: string;
+  granularity: string;
+  rangeStart: string;
+  rangeEnd: string;
+  rowCount: number;
+  importedAt: string;
+  importedBy: string;
+  sensors: string[];
+}
+export interface InboxStatus {
+  enabled: boolean;
+  pollMs: number;
+  pending: string[];
+  recent: {
+    file: string;
+    storedAs: string;
+    ok: boolean;
+    at: string;
+    error?: string;
+    status?: string;
+  }[];
+}
+
+// ── Phase 4 ────────────────────────────────────────────────────────────────────────────
+
+export interface SettingView<K extends SettingKey = SettingKey> {
+  key: K;
+  value: SettingValue<K>;
+  isDefault: boolean;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+export type SettingsMap = { [K in SettingKey]: SettingView<K> };
+
+export type PlanId = "tou" | "ulo" | "tiered";
+export interface TariffRow {
+  id: number;
+  plan: PlanId;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  prices: Record<string, number | null>;
+  verified: boolean;
+  source: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+export interface HolidayRow {
+  name: string;
+  date: string;
+  observed: string;
+  source: "oeb" | "extra";
+  removed: boolean;
+}
+
+export type OverrideOp = "set" | "scale" | "exclude" | "real_zero" | "known_total";
+export interface OverrideRow {
+  id: number;
+  sensorId: number;
+  from: string;
+  to: string;
+  op: OverrideOp;
+  value: number | null;
+  reason: string;
+  createdBy: string;
+  createdAt: string;
+  revertedAt: string | null;
+  revertedBy: string | null;
+  effect: OverrideEffect | null;
+}
+export interface OverridesResponse {
+  sensor: SensorView | null;
+  overrides: OverrideRow[];
+}
+export type ChangesResponse = { sensor: SensorView | null } & Partial<LayerChanges>;
+
+export interface BackupInfo {
+  filename: string;
+  createdAt: string;
+  createdBy: string;
+  reason:
+    | "manual"
+    | "nightly"
+    | "pre_restore"
+    | "pre_reset"
+    | "pre_rebuild"
+    | "pre_migrate"
+    | "cli";
+  appVersion: string;
+  instanceName: string;
+  auditHead: string | null;
+  zip: { sha256: string; size: number };
+  copiedTo: string | null;
+  files: Record<string, { sha256: string; size: number }>;
+}
+export interface MaintenanceResponse {
+  info: {
+    instanceName: string;
+    appVersion: string;
+    migrations: number;
+    databaseBytes: number;
+    rawFiles: number;
+    rawBytes: number;
+    backupCopyDir: string | null;
+    nightly: { enabled: boolean; hour: number; keep: number; lastLocalDate: string | null };
+  };
+  backups: BackupInfo[];
+}
+
+export type { Band, DayPoint, HourlyPoint, IssueGroup, Overview, PlanComparison, QualityClass };
+
+export type ClockMode = "device_standard_time" | "local_with_dst" | "fixed_offset";
+export interface Clock {
+  mode: ClockMode;
+  offsetMinutes?: number | null;
+}
+
+export type BillComponent =
+  | "offPeak"
+  | "midPeak"
+  | "onPeak"
+  | "ultraLow"
+  | "tier1"
+  | "tier2"
+  | "delivery"
+  | "regulatory"
+  | "oer"
+  | "hst"
+  | "totalElectricity"
+  | "totalCharges"
+  | "amountDue";
+
+export interface Bill {
+  sensorId: number;
+  periodStart: string;
+  periodEnd: string;
+  days: number;
+  billDate: string | null;
+  dueDate: string | null;
+  kwh: number | null;
+  totalCad: number | null;
+  amountDueCad: number | null;
+  equalBilling: boolean;
+  energyCad: number;
+  allInCentsPerKwh: number | null;
+  components: Partial<Record<BillComponent, number>>;
+  implied: {
+    subtotalCad: number;
+    oerRate: number | null;
+    hstRate: number | null;
+    residualCad: number | null;
+  };
+  lines: { note: string; amountCad: number | null; value: number | null; uom: number | null }[];
+  quality: number | null;
+  sourceFileId: number;
+  filename: string;
+}
+
+export interface OffsetCandidate {
+  clock: Clock;
+  label: string;
+  r: number | null;
+  n: number;
+}
+
+export interface MeterCheck {
+  meter: { id: number; name: string; hours: number } | null;
+  current: { clock: Clock; label: string; r?: number | null };
+  detection?: { candidates: OffsetCandidate[]; best: OffsetCandidate | null; minHours: number };
+  suggestion?: OffsetCandidate | null;
+  estimated?: {
+    hours: number;
+    clampMissing: number;
+    dates: string[];
+    rows: {
+      startUtc: string;
+      local: string;
+      kwh: number;
+      clamp: { cls: QualityClass; kwh: number | null } | null;
+    }[];
+  };
+}
+
+export interface PeriodPart {
+  kwh: number;
+  energyCad: number;
+  allInCad: number;
+}
+
+export interface StatementRow {
+  key: string;
+  label: string;
+  from: string;
+  to: string;
+  days: number;
+  meterHours: number;
+  measuredHours: number;
+  coverage: number;
+  estimated: boolean;
+  coachKwh: number;
+  estimatedKwh: number;
+  meterKwh: number;
+  knownMeterKwh: number;
+  byPeriod: Record<"off" | "mid" | "on", PeriodPart>;
+  energyCad: number;
+  deliveryCad: number;
+  regulatoryCad: number;
+  subtotalCad: number;
+  oerCad: number;
+  hstCad: number;
+  usageAllInCad: number;
+  fixedChargeAccountCad: number;
+  fixedChargeCad: number | null;
+  totalCad: number;
+  kwhShare: number | null;
+  energyCostShare: number | null;
+}
+
+export interface CoachRates {
+  deliveryFixedPerDay: number;
+  deliveryCentsPerKwh: number;
+  regulatoryCentsPerKwh: number;
+}
+
+export type CoachReport =
+  | { available: false; reason: string }
+  | {
+      available: true;
+      clamp: { id: number; name: string };
+      meter: { id: number; name: string };
+      clock: Clock;
+      estimate: boolean;
+      fixedCharge: {
+        mode: "not_included" | "kwh_share" | "half" | "fixed_percent" | "none";
+        percent: number | null;
+      };
+      rates: CoachRates | null;
+      ratesSource: "settings" | "bills" | null;
+      derivedRates: (CoachRates & { deliveryMaxErrorCad: number; bills: number }) | null;
+      overlap: {
+        hours: number;
+        coachKwh: number;
+        meterKwh: number;
+        kwhShare: number | null;
+        energyCostShare: number | null;
+      };
+      mainHouse: {
+        negativeResidualHours: number;
+        monthly: {
+          month: string;
+          meterKwh: number;
+          coachKwh: number;
+          mainKwh: number;
+          estimatedKwh: number;
+          unknownHours: number;
+        }[];
+      };
+      statement: { rows: StatementRow[]; total: StatementRow } | null;
+    };

@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>coachpotato</Name>
+  <Repository>ghcr.io/yanko/coachpotato:latest</Repository>
+  <Registry>https://github.com/yanko/coachpotato/pkgs/container/coachpotato</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/yanko/coachpotato/issues</Support>
+  <Project>https://github.com/yanko/coachpotato</Project>
+  <Overview>Coach Potato: self-hosted energy analytics for an Efergy E-Max home energy monitor, with Ontario (Hydro One / OEB) time-of-use, ultra-low overnight and tiered prices. Import the monitor's USB exports and your Hydro One Green Button download, see where data is missing, compare plans, and split a shared bill with a coach house or other sub-unit. All data stays on this server; no outbound requests. Not affiliated with Hydro One, the OEB or Efergy.</Overview>
+  <Category>HomeAutomation: Tools:Utilities</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/yanko/coachpotato/main/unraid/coachpotato.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/yanko/coachpotato/main/unraid/coachpotato.png</Icon>
+  <ExtraParams/>
+  <PostArgs/>
+  <CPUset/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="WebUI port" Target="8080" Default="8080" Mode="tcp" Description="Port for the web UI and API. Change the host side if 8080 is already used by another container." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/coachpotato" Mode="rw" Description="Database, archived raw files and backups. Keep it in appdata." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/coachpotato</Config>
+  <Config Name="Inbox" Target="/inbox" Default="/mnt/user/coachpotato-inbox" Mode="rw" Description="Watched folder: copy Efergy HH/DD/MM.CSV or Hydro One Green Button XML here (e.g. from a share on your PC) and they're imported automatically. Must be writable by PUID:PGID." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/coachpotato-inbox</Config>
+  <Config Name="Backup copy (another share)" Target="/backup-copy" Default="" Mode="rw" Description="Optional but recommended: a folder on another share or disk (ideally not the one holding appdata). Every backup is also copied here. Leave empty to keep backups only in appdata." Type="Path" Display="always" Required="false" Mask="false"/>
+  <Config Name="PUID" Target="PUID" Default="99" Description="User id the app runs as (99 = nobody, Unraid's default). Must not be 0." Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Description="Group id the app runs as (100 = users, Unraid's default)." Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
+  <Config Name="UMASK" Target="UMASK" Default="022" Description="File creation mask for files the app writes." Type="Variable" Display="advanced" Required="false" Mask="false">022</Config>
+  <Config Name="TZ" Target="TZ" Default="America/Toronto" Description="Time zone for logs. Tariff periods always use America/Toronto." Type="Variable" Display="advanced" Required="false" Mask="false">America/Toronto</Config>
+  <Config Name="TRUST_PROXY" Target="TRUST_PROXY" Default="" Description="Only when a reverse proxy or tunnel you control sits in front: true, a hop count, or the proxy's address. Makes the audit log record the real client IP. Leave empty otherwise." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="UPLOAD_MAX_MB" Target="UPLOAD_MAX_MB" Default="50" Description="Largest file accepted by upload, in MB." Type="Variable" Display="advanced" Required="false" Mask="false">50</Config>
+  <Config Name="LOG_LEVEL" Target="LOG_LEVEL" Default="info" Description="Log level: error, warn, info or debug." Type="Variable" Display="advanced" Required="false" Mask="false">info</Config>
+</Container>

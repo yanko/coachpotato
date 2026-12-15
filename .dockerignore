@@ -1,0 +1,43 @@
+# Allow-list: the build context holds only what the images need. Everything else, including
+# tests/, fixtures, docs/, .data/, coverage/, e2e and node_modules, never reaches the builder.
+*
+
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+
+!apps/api/package.json
+!apps/api/src/
+!apps/api/drizzle/
+
+!apps/web/package.json
+!apps/web/index.html
+!apps/web/vite.config.ts
+!apps/web/tsconfig.json
+!apps/web/components.json
+!apps/web/public/
+!apps/web/src/
+
+!packages/core/package.json
+!packages/core/src/
+!packages/schema/package.json
+!packages/schema/src/
+
+!scripts/build-native.mjs
+!docker/entrypoint.sh
+!docker/coachpotato.sh
+
+# Never, even inside an allowed folder.
+**/node_modules
+**/*.test.ts
+**/test/
+**/tests/
+**/fixtures/
+**/e2e/
+**/*.CSV
+**/*.csv
+**/*.xml
+**/*.xlsx

@@ -5,7 +5,7 @@
  *
  *   node scripts/release.mjs prepare <x.y.z> [--dry-run]
  *     From an up-to-date, clean main: creates branch release/v<x.y.z>, bumps every package.json,
- *     moves CHANGELOG "Unreleased" under the version, commits. Then push the branch, open a pull
+ *     moves CHANGELOG "Unreleased" (except "### Planned") under the version, commits. Then push the branch, open a pull
  *     request, and merge it once the checks are green.
  *
  *   node scripts/release.mjs tag <x.y.z> [--dry-run]
@@ -19,6 +19,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { releaseChangelog } from "./release-changelog.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
@@ -72,20 +73,16 @@ if (mode === "prepare") {
   onCleanMain();
   if (tryGit("rev-parse", "--verify", "--quiet", `refs/heads/${branch}`))
     fail(`branch ${branch} exists`);
-  const m = /## \[Unreleased\]\n([\s\S]*?)(?=\n## \[)/.exec(changelog);
-  if (!m?.[1].trim()) fail('CHANGELOG.md has nothing under "## [Unreleased]"');
   const date = new Date().toISOString().slice(0, 10);
-  const next = changelog
-    .replace("## [Unreleased]\n", `## [Unreleased]\n\n## [${version}] - ${date}\n`)
-    .replace(
-      /^\[Unreleased\]: (.+\/compare\/)v[\d.]+\.\.\.HEAD$/m,
-      `[Unreleased]: $1${tag}...HEAD\n[${version}]: $1v${current}...${tag}`,
-    );
+  // "### Planned" stays under Unreleased; everything else moves into the release section.
+  const rel = releaseChangelog(changelog, { version, current, tag, date });
+  if (rel.error) fail(rel.error);
+  const next = rel.next;
 
   console.log(`Prepare ${current} → ${version} (${date}) on ${branch}${dry ? " [dry run]" : ""}`);
   for (const f of PACKAGES) console.log(`  ${f}: ${readJson(f).version ?? "(none)"} → ${version}`);
   if (dry) {
-    console.log(`\nCHANGELOG section:\n${m[1].trim()}`);
+    console.log(`\nCHANGELOG section:\n${rel.released}`);
     process.exit(0);
   }
   git("switch", "-c", branch);

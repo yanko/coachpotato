@@ -90,7 +90,8 @@ jobs:
       - run: pnpm --filter @coachpotato/web exec playwright install --with-deps chromium
       - name: LAN smoke (container bridge IP, plain HTTP)
         run: |
-          docker run -d --name lan -e INBOX_DIR= coachpotato:ci
+          # No /inbox mount on purpose: the server must start with Docker's anonymous volume.
+          docker run -d --name lan coachpotato:ci
           ip="$(docker inspect lan --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
           node scripts/lan-smoke.mjs --url "http://$ip:8080" || { docker logs lan; exit 1; }
           docker rm -f lan

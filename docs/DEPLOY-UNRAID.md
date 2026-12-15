@@ -125,7 +125,7 @@ Other commands: `restore <zip>`, `rebuild`, `reset-admin-password [user]`, `fact
 | Symptom | Fix |
 |---|---|
 | Container won't start, log says the port is in use | Edit → change the **host** side of *WebUI port* |
-| Log warns the inbox (or backup copy) isn't writable | The share must be writable by `PUID:PGID` (99:100 by default). Fix permissions with **Tools → New Permissions** on that share, or set PUID/PGID to the share's owner |
+| Log warns the inbox (or backup copy) isn't writable, or Imports says the inbox is paused | The share must be writable by `PUID:PGID` (99:100 by default). Fix permissions with **Tools → New Permissions** on that share, or set PUID/PGID to the share's owner. The inbox resumes by itself once it is writable; the rest of the app keeps running |
 | `refusing to run as root (PUID=0)` | Set PUID to a normal user id (99 is Unraid's default) |
 | Container stops after an update, log names a failed migration | Roll back (section 3, step 1) and report the log line |
 | Lost the admin password | `docker exec coachpotato coachpotato reset-admin-password` prints a new one |

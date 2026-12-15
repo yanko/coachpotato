@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openDb } from "../src/db/index.ts";
-import { InboxWatcher } from "../src/inbox.ts";
-import { fixture, tempDir } from "./helpers.ts";
+import { InboxWatcher, inboxProblem } from "../src/inbox.ts";
+import { fixture, makeApp, setupAdmin, tempDir } from "./helpers.ts";
 
 function setup(requireStable?: boolean) {
   const db = openDb(":memory:");
@@ -61,5 +61,46 @@ describe("ING-7 inbox watcher", () => {
     const done = await w.scan();
     expect(done).toHaveLength(1);
     expect(done[0]?.result?.status).toBe("imported");
+  });
+});
+
+// v0.1.x: with /inbox unmounted (root-owned), mkdir processed/ threw EACCES at startup and the
+// server exited. An unusable inbox now pauses with one warning and resumes once it's fixed.
+// Root ignores file modes, so these can't run as root.
+describe.skipIf(process.getuid?.() === 0)("ING-7 inbox without write access", () => {
+  it("pauses with one warning, never throws, and resumes when writable again", async () => {
+    const db = openDb(":memory:");
+    const inboxDir = tempDir("coachpotato-inbox-");
+    writeFileSync(join(inboxDir, "HH.CSV"), fixture("HH.CSV"));
+    chmodSync(inboxDir, 0o555);
+    const warnings: object[] = [];
+    const log = { info: () => {}, error: () => {}, warn: (o: object) => warnings.push(o) };
+    try {
+      expect(inboxProblem(inboxDir)).toMatch(/isn't writable.*EACCES/);
+      const w = new InboxWatcher(db, { inboxDir, configDir: tempDir(), requireStable: false, log });
+      expect(await w.scan()).toEqual([]);
+      expect(await w.scan()).toEqual([]);
+      expect(warnings).toHaveLength(1);
+      chmodSync(inboxDir, 0o755);
+      const done = await w.scan();
+      expect(done.map((o) => o.result?.status)).toEqual(["imported"]);
+      expect(existsSync(join(inboxDir, "processed", "HH.CSV"))).toBe(true);
+    } finally {
+      chmodSync(inboxDir, 0o755);
+    }
+  });
+
+  it("GET /api/inbox reports the problem instead of failing", async () => {
+    const inboxDir = tempDir("coachpotato-inbox-");
+    chmodSync(inboxDir, 0o555);
+    try {
+      const { app } = await makeApp({ inboxDir });
+      const s = await setupAdmin(app);
+      const r = await app.inject({ url: "/api/inbox", headers: { cookie: s.cookie } });
+      expect(r.statusCode).toBe(200);
+      expect(r.json()).toMatchObject({ enabled: true, problem: expect.stringMatching(/EACCES/) });
+    } finally {
+      chmodSync(inboxDir, 0o755);
+    }
   });
 });

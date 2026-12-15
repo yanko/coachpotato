@@ -83,6 +83,17 @@ jobs:
           [ -z "$found" ] || { echo "::error::unexpected files in the image:"; echo "$found"; exit 1; }
       - name: OPS-6 (rootfs + qemu-user -cpu SandyBridge)
         run: node scripts/ops6.mjs --image coachpotato:ci --harness chroot
+      # The UI through a non-localhost plain-HTTP address, as on a LAN (browsers exempt localhost
+      # from upgrade-insecure-requests, which blanked the v0.1.0 UI on a LAN IP).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm install --frozen-lockfile --filter @coachpotato/web
+      - run: pnpm --filter @coachpotato/web exec playwright install --with-deps chromium
+      - name: LAN smoke (container bridge IP, plain HTTP)
+        run: |
+          docker run -d --name lan -e INBOX_DIR= coachpotato:ci
+          ip="$(docker inspect lan --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          node scripts/lan-smoke.mjs --url "http://$ip:8080" || { docker logs lan; exit 1; }
+          docker rm -f lan
       # Hand the same image to the primary-harness job, so both harnesses test one build.
       - name: Save the image
         run: docker save coachpotato:ci | gzip -1 > coachpotato-ci.tar.gz

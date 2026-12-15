@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- Black page when opened at a LAN address over plain HTTP (e.g. `http://192.0.2.10:8080`): the default security headers included CSP `upgrade-insecure-requests`, so browsers fetched every asset over https and nothing loaded. Browsers exempt localhost, so tests missed it. The page's and the API docs' policies no longer upgrade requests, and HSTS is off (a TLS proxy in front can add it). CI now loads the built image through the container's bridge IP in Chromium (`scripts/lan-smoke.mjs`).
+
 ### Planned
 - Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 

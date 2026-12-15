@@ -129,3 +129,6 @@ Other commands: `restore <zip>`, `rebuild`, `reset-admin-password [user]`, `fact
 | `refusing to run as root (PUID=0)` | Set PUID to a normal user id (99 is Unraid's default) |
 | Container stops after an update, log names a failed migration | Roll back (section 3, step 1) and report the log line |
 | Lost the admin password | `docker exec coachpotato coachpotato reset-admin-password` prints a new one |
+| Black page at `http://<server-ip>:<port>` (v0.1.0 only) | v0.1.0 told browsers to load its assets over https. Update to v0.1.1 or later |
+
+Coach Potato serves plain HTTP and sends no HSTS header. If you put a TLS reverse proxy in front, let the proxy add HSTS.

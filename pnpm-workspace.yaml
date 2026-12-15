@@ -4,3 +4,9 @@ packages:
 allowBuilds:
   better-sqlite3: true
   esbuild: true
+# Security overrides for transitive dependencies (SECURITY.md, "Dependency overrides").
+overrides:
+  unzipper@<0.12.5: ^0.12.5
+  uuid@<11.1.1: ^11.1.1
+  glob@<14.0.6: ^14.0.9
+  esbuild@<0.25.0: ^0.25.12

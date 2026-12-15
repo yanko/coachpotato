@@ -4,18 +4,20 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
-### Changed
-- Release flow for a protected `main`: `scripts/release.mjs prepare` commits the version bump on a release branch for a pull request, and `scripts/release.mjs tag` tags the merged commit. Branch and tag rulesets are documented in `docs/BRANCH-PROTECTION.md`.
-
 ### Planned
-- Replace ExcelJS (unlicensed `buffers` dep, deprecated transitive deps).
+- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 
-## [0.1.0] - 2026-12-14
+## [0.1.0] - 2026-12-15
 
 First public version.
 
 ### Changed
 - Renamed from Wattson before first release.
+- Release flow for a protected `main`: `scripts/release.mjs prepare` commits the version bump on a release branch for a pull request, and `scripts/release.mjs tag` tags the merged commit. Branch and tag rulesets are documented in `docs/BRANCH-PROTECTION.md`.
+
+### Security
+- pnpm overrides move ExcelJS's transitive `unzipper` (≥ 0.12.5), `uuid` (≥ 11.1.1) and `glob` (≥ 14.0.6), and drizzle-kit's dev-only `esbuild` (≥ 0.25), to patched versions; `packages/core/test/xlsx-deps.test.ts` checks ExcelJS still reads, writes and round-trips with them.
+- The secret scan covers the full history on a push that creates a branch (it used to fail on a root commit), and can be run by hand.
 
 ### Added
 - Parsers for Efergy E-Max `HH.CSV`, `DD.CSV` and `MM.CSV`, the hourly sheet of a TOU calculator workbook (`.xlsx`), and Hydro One Green Button XML (hourly intervals with cost, TOU code and quality, plus bill summaries).

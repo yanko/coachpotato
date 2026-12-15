@@ -118,4 +118,22 @@ describe("web app serving", () => {
     expect(api.statusCode).toBe(404);
     expect(api.json()).toEqual({ error: "Not found" });
   });
+
+  // v0.1.0 regression: over plain HTTP on a LAN address, `upgrade-insecure-requests` made the
+  // browser fetch every asset over https, leaving a blank page (browsers exempt localhost).
+  it("sends no upgrade-insecure-requests and no HSTS (plain HTTP on a LAN address)", async () => {
+    const dist = tempDir("coachpotato-web-");
+    writeFileSync(join(dist, "index.html"), "<!doctype html><title>Coach Potato</title>");
+    const { app } = await makeApp({ webDist: dist });
+    for (const url of ["/", "/usage", "/api/health", "/api/docs/static/index.html"]) {
+      const r = await app.inject({ url, headers: { host: "192.0.2.10:8080" } });
+      const csp = String(r.headers["content-security-policy"] ?? "");
+      expect(csp, url).not.toMatch(/upgrade-insecure-requests/);
+      expect(r.headers["strict-transport-security"], url).toBeUndefined();
+    }
+    const page = await app.inject("/");
+    // The rest of the policy is still there.
+    expect(page.headers["content-security-policy"]).toMatch(/default-src 'self'/);
+    expect(page.headers["content-security-policy"]).toMatch(/script-src 'self'/);
+  });
 });

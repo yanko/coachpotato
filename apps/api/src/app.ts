@@ -35,6 +35,10 @@ import { settingsRoutes } from "./routes/settings.ts";
 
 import { APP_VERSION } from "./version.ts";
 
+/** @fastify/swagger-ui's `staticCSP: true` policy without `upgrade-insecure-requests` (see helmet above). */
+const SWAGGER_CSP =
+  "default-src 'self'; base-uri 'self'; font-src 'self' https: data:; frame-ancestors 'self'; img-src 'self' data: validator.swagger.io; object-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' https:";
+
 export { APP_VERSION };
 
 declare module "fastify" {
@@ -143,7 +147,15 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
   app.setSerializerCompiler(serializerCompiler);
   if (opts.onRoute) app.addHook("onRoute", opts.onRoute);
 
-  await app.register(helmet, { global: true });
+  // Served over plain HTTP on a LAN address (e.g. http://192.0.2.10:8080). Helmet's default CSP
+  // has `upgrade-insecure-requests`, which makes the browser fetch every asset over https:
+  // nothing loads and the page stays blank. Browsers exempt localhost, so local tests didn't see
+  // it. HSTS is off for the same reason: a TLS proxy in front can add it.
+  await app.register(helmet, {
+    global: true,
+    contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } },
+    strictTransportSecurity: false,
+  });
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
   await app.register(multipart, { limits: { fileSize: config.uploadMaxBytes, files: 20 } });
@@ -151,7 +163,7 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
     openapi: { info: { title: "Coach Potato API", version: APP_VERSION } },
     transform: jsonSchemaTransform,
   });
-  await app.register(swaggerUi, { routePrefix: "/api/docs", staticCSP: true });
+  await app.register(swaggerUi, { routePrefix: "/api/docs", staticCSP: SWAGGER_CSP });
 
   // Session lookup, then CSRF for mutating requests.
   app.addHook("onRequest", async (req, reply) => {

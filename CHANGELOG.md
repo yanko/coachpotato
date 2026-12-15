@@ -4,11 +4,13 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
-### Fixed
-- Black page when opened at a LAN address over plain HTTP (e.g. `http://192.0.2.10:8080`): the default security headers included CSP `upgrade-insecure-requests`, so browsers fetched every asset over https and nothing loaded. Browsers exempt localhost, so tests missed it. The page's and the API docs' policies no longer upgrade requests, and HSTS is off (a TLS proxy in front can add it). CI now loads the built image through the container's bridge IP in Chromium (`scripts/lan-smoke.mjs`).
-
 ### Planned
 - Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
+
+## [0.1.1] - 2026-12-15
+
+### Fixed
+- Black page when opened at a LAN address over plain HTTP (e.g. `http://192.0.2.10:8080`): the default security headers included CSP `upgrade-insecure-requests`, so browsers fetched every asset over https and nothing loaded. Browsers exempt localhost, so tests missed it. The page's and the API docs' policies no longer upgrade requests, and HSTS is off (a TLS proxy in front can add it). CI now loads the built image through the container's bridge IP in Chromium (`scripts/lan-smoke.mjs`).
 
 ## [0.1.0] - 2026-12-15
 
@@ -39,5 +41,6 @@ First public version.
 - Unraid template (`unraid/coachpotato.xml`), `compose.prod.yaml` and `docs/DEPLOY-UNRAID.md`.
 - Release workflow: native multi-arch builds, an AVX2-free gate under QEMU `SandyBridge` with negative and positive controls (`scripts/ops6.mjs`), provenance attestation and SBOM.
 
-[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/yanko/coachpotato/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/yanko/coachpotato/releases/tag/v0.1.0

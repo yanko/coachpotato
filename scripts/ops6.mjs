@@ -80,7 +80,15 @@ function docker(args, { input, allowFail = true, quiet = false } = {}) {
     );
   if (!allowFail && r.status !== 0)
     throw new Error(`docker ${args.join(" ")} failed (${r.status})`);
-  return { code: r.status, out };
+  // `id`: the container ID `docker run -d` / `docker create` print on stdout. Only stdout, and
+  // only a 64-hex line: on a fresh host, pull progress and platform warnings come first.
+  const id = (r.stdout ?? "").match(/^[0-9a-f]{64}$/m)?.[0] ?? "";
+  return { code: r.status, out, id };
+}
+/** The new container's ID, or a clear failure. */
+function containerId(r, what) {
+  if (!r.id) throw new Error(`${what}: docker printed no container ID:\n${r.out}`);
+  return r.id;
 }
 function check(name, ok, detail = "") {
   results.push({ name, ok });
@@ -164,22 +172,25 @@ if (opt.harness === "binfmt") {
     ]);
   let id = "";
   startServer = () => {
-    id = docker(
-      [
-        "run",
-        "-d",
-        "--platform",
-        "linux/amd64",
-        "-e",
-        "QEMU_CPU=SandyBridge",
-        "-e",
-        "INBOX_DIR=",
-        "-p",
-        `127.0.0.1:${PORT}:8080`,
-        IMAGE,
-      ],
-      { allowFail: false, quiet: true },
-    ).out.trim();
+    id = containerId(
+      docker(
+        [
+          "run",
+          "-d",
+          "--platform",
+          "linux/amd64",
+          "-e",
+          "QEMU_CPU=SandyBridge",
+          "-e",
+          "INBOX_DIR=",
+          "-p",
+          `127.0.0.1:${PORT}:8080`,
+          IMAGE,
+        ],
+        { allowFail: false, quiet: true },
+      ),
+      "server container",
+    );
     cleanups.push(() => docker(["rm", "-f", id], { quiet: true }));
   };
   execInServer = (argv) => docker(["exec", id, ...argv]);
@@ -196,31 +207,37 @@ if (opt.harness === "binfmt") {
   const work = mkdtempSync(join(tmpdir(), "coachpotato-ops6-"));
   cleanups.push(() => rmSync(work, { recursive: true, force: true }));
   const exportFs = (img, tar) => {
-    const cid = docker(["create", "--platform", "linux/amd64", img, "/x"], {
-      allowFail: false,
-      quiet: true,
-    }).out.trim();
+    const cid = containerId(
+      docker(["create", "--platform", "linux/amd64", img, "/x"], {
+        allowFail: false,
+        quiet: true,
+      }),
+      `docker create ${img}`,
+    );
     docker(["export", cid, "-o", join(work, tar)], { allowFail: false, quiet: true });
     docker(["rm", cid], { quiet: true });
   };
   console.log("Exporting the image's root filesystem …");
   exportFs(IMAGE, "rootfs.tar");
   exportFs(controls, "controls.tar");
-  const helper = docker(
-    [
-      "run",
-      "-d",
-      "--rm",
-      "-v",
-      `${work}:/work`,
-      "-p",
-      `127.0.0.1:${PORT}:8080`,
-      HELPER_IMAGE,
-      "sleep",
-      "infinity",
-    ],
-    { allowFail: false, quiet: true },
-  ).out.trim();
+  const helper = containerId(
+    docker(
+      [
+        "run",
+        "-d",
+        "--rm",
+        "-v",
+        `${work}:/work`,
+        "-p",
+        `127.0.0.1:${PORT}:8080`,
+        HELPER_IMAGE,
+        "sleep",
+        "infinity",
+      ],
+      { allowFail: false, quiet: true },
+    ),
+    "helper container",
+  );
   cleanups.push(() => docker(["rm", "-f", helper], { quiet: true }));
   const sh = (script, quiet = false) => docker(["exec", helper, "sh", "-c", script], { quiet });
   console.log("Preparing the helper (qemu-user) …");

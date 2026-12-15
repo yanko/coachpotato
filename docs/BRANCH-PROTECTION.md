@@ -14,6 +14,8 @@ Branch ruleset, target the default branch, enforcement **Active**, bypass list *
   - `Image + OPS-6 (fallback harness)` (CI: builds the amd64 image, checks it holds no tests or fixtures, runs the AVX2-free OPS-6 check)
   - `gitleaks` (Secret scan)
   - `analyze (javascript-typescript)` (CodeQL)
+
+  CI also runs `OPS-6 (primary harness)` (binfmt on an arm64 runner, same image). It is not a required check yet; add it to `required_status_checks` once it has run green a few times.
 - **Require linear history.**
 - **Require signed commits:** off until commit signing is set up; turn it on then.
 

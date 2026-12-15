@@ -18,6 +18,8 @@
  * App smoke under SandyBridge: better-sqlite3 loads and runs SQL; the real server starts,
  * migrates a fresh /config, answers /api/health, takes one write and one read through the API;
  * `coachpotato backup` (VACUUM INTO) succeeds. Exit 132 or "illegal instruction" anywhere fails.
+ * Each docker command has a time limit (3 min to run, 10 min to build or prepare): a hang fails
+ * the check instead of the CI job's timeout. Commands never run as PID 1 (binfmt: --init).
  *
  * Cross-platform: plain Node driving the docker CLI.
  */
@@ -67,9 +69,24 @@ const cleanup = () => {
 process.on("exit", cleanup);
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => process.exit(130));
 
-function docker(args, { input, allowFail = true, quiet = false } = {}) {
-  const r = spawnSync("docker", args, { encoding: "utf8", input, maxBuffer: 1 << 28 });
-  const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+// Every docker call has a time limit, so a hang fails this gate in minutes instead of using up the
+// CI job's timeout. `onTimeout` removes what a killed `docker run` leaves running.
+const DEFAULT_TIMEOUT_MS = 10 * 60_000;
+const RUN_TIMEOUT_MS = 3 * 60_000;
+function docker(
+  args,
+  { input, allowFail = true, quiet = false, timeoutMs = DEFAULT_TIMEOUT_MS, onTimeout } = {},
+) {
+  const r = spawnSync("docker", args, {
+    encoding: "utf8",
+    input,
+    maxBuffer: 1 << 28,
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
+  });
+  const timedOut = r.error?.code === "ETIMEDOUT";
+  if (timedOut) onTimeout?.();
+  const out = `${r.stdout ?? ""}${r.stderr ?? ""}${timedOut ? `\n[timed out after ${timeoutMs / 1000} s]` : ""}`;
   if (!quiet && out.trim())
     console.log(
       out
@@ -79,11 +96,12 @@ function docker(args, { input, allowFail = true, quiet = false } = {}) {
         .join("\n"),
     );
   if (!allowFail && r.status !== 0)
-    throw new Error(`docker ${args.join(" ")} failed (${r.status})`);
+    throw new Error(`docker ${args.join(" ")} failed (${timedOut ? "timed out" : r.status})`);
   // `id`: the container ID `docker run -d` / `docker create` print on stdout. Only stdout, and
   // only a 64-hex line: on a fresh host, pull progress and platform warnings come first.
   const id = (r.stdout ?? "").match(/^[0-9a-f]{64}$/m)?.[0] ?? "";
-  return { code: r.status, out, id };
+  // 124, as timeout(1) reports it: never 0 and never 132, so a hang can't pass a check.
+  return { code: timedOut ? 124 : r.status, out, id };
 }
 /** The new container's ID, or a clear failure. */
 function containerId(r, what) {
@@ -157,19 +175,34 @@ if (opt.harness === "binfmt") {
       { quiet: true },
     ).out,
   );
-  run = (img, cpu, argv, entry) =>
-    docker([
-      "run",
-      "--rm",
-      "--platform",
-      "linux/amd64",
-      "-e",
-      `QEMU_CPU=${cpu}`,
-      "--entrypoint",
-      entry ?? argv[0],
-      img,
-      ...(entry ? argv : argv.slice(1)),
-    ]);
+  // --init: the command must not be PID 1. QEMU ends a guest that hits an illegal instruction
+  // by sending SIGILL to itself, and the kernel drops that signal for PID 1, so QEMU would
+  // hang instead of exiting 132 (this hung the first v0.1.0 release run).
+  let n = 0;
+  run = (img, cpu, argv, entry) => {
+    const name = `coachpotato-ops6-${process.pid}-${++n}`;
+    return docker(
+      [
+        "run",
+        "--rm",
+        "--init",
+        "--name",
+        name,
+        "--platform",
+        "linux/amd64",
+        "-e",
+        `QEMU_CPU=${cpu}`,
+        "--entrypoint",
+        entry ?? argv[0],
+        img,
+        ...(entry ? argv : argv.slice(1)),
+      ],
+      {
+        timeoutMs: RUN_TIMEOUT_MS,
+        onTimeout: () => docker(["rm", "-f", name], { quiet: true, timeoutMs: 60_000 }),
+      },
+    );
+  };
   let id = "";
   startServer = () => {
     id = containerId(
@@ -177,6 +210,7 @@ if (opt.harness === "binfmt") {
         [
           "run",
           "-d",
+          "--init",
           "--platform",
           "linux/amd64",
           "-e",
@@ -193,7 +227,7 @@ if (opt.harness === "binfmt") {
     );
     cleanups.push(() => docker(["rm", "-f", id], { quiet: true }));
   };
-  execInServer = (argv) => docker(["exec", id, ...argv]);
+  execInServer = (argv) => docker(["exec", id, ...argv], { timeoutMs: RUN_TIMEOUT_MS });
   stopServer = () => {
     const logs = docker(["logs", id], { quiet: true }).out;
     const state = docker(["inspect", id, "--format", "{{.State.Status}} {{.State.ExitCode}}"], {
@@ -239,13 +273,17 @@ if (opt.harness === "binfmt") {
     "helper container",
   );
   cleanups.push(() => docker(["rm", "-f", helper], { quiet: true }));
-  const sh = (script, quiet = false) => docker(["exec", helper, "sh", "-c", script], { quiet });
+  // A timed-out command keeps running in the helper until cleanup removes the helper.
+  const sh = (script, quiet = false, timeoutMs = RUN_TIMEOUT_MS) =>
+    docker(["exec", helper, "sh", "-c", script], { quiet, timeoutMs });
   console.log("Preparing the helper (qemu-user) …");
   const prep = sh(
     `set -e; apt-get update -qq >/dev/null; apt-get install -y -qq --no-install-recommends qemu-user >/dev/null;
      mkdir -p /r; tar -xf /work/rootfs.tar -C /r; tar -xf /work/controls.tar -C /r;
      cp "$(command -v qemu-x86_64)" /r/qemu-x86_64;
      (ldd /r/qemu-x86_64 2>&1 || true) | head -1; /r/qemu-x86_64 --version | head -1`,
+    false,
+    DEFAULT_TIMEOUT_MS,
   );
   if (prep.code !== 0) throw new Error("helper preparation failed");
   checkQemu(prep.out);

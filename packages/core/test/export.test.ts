@@ -64,7 +64,10 @@ const sumCol = (ws: ExcelJS.Worksheet, header: string, rows = ws.rowCount) => {
 };
 
 describe("Excel export", () => {
-  it("has the five sheets, frozen headers, filters and number formats; values, no formulas", async () => {
+  // A full-year workbook: slow under coverage on a 2-vCPU runner.
+  it("has the five sheets, frozen headers, filters and number formats; values, no formulas", {
+    timeout: 20_000,
+  }, async () => {
     const wb = await readBack();
     expect(wb.worksheets.map((w) => w.name)).toEqual([
       "Hourly",

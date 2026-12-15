@@ -129,7 +129,7 @@ better-sqlite3 and Node must run on x86-64 CPUs without AVX2 (Sandy Bridge and l
 ```bash
 node scripts/ops6.mjs --image coachpotato:dev --harness chroot
 ```
-- `--harness binfmt` (primary, CI on an `ubuntu-24.04-arm` runner): `docker run --platform linux/amd64 -e QEMU_CPU=SandyBridge`, with QEMU registered through binfmt.
+- `--harness binfmt` (primary, CI on an `ubuntu-24.04-arm` runner): `docker run --init --platform linux/amd64 -e QEMU_CPU=SandyBridge`, with QEMU registered through binfmt. `--init` matters: as PID 1, QEMU hangs on SIGILL instead of exiting 132.
 - `--harness chroot` (fallback, any Docker host): the image's root filesystem runs under `qemu-x86_64 -cpu SandyBridge` inside a native Debian helper container.
 
 Both run the controls from `docker/ops6/` first: a static program built with `-mavx2` must die with SIGILL (exit 132) under SandyBridge; the same program without `-mavx2`, and the AVX2 build under Haswell, must exit 0. If the negative control doesn't fail, the harness isn't enforcing the CPU model and the run fails. Then, under SandyBridge: better-sqlite3 loads and runs SQL, the server migrates a fresh `/config` and answers `/api/health`, one write and one read go through the API, and `coachpotato backup` succeeds.

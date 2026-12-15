@@ -19,6 +19,9 @@ First public version.
 - pnpm overrides move ExcelJS's transitive `unzipper` (≥ 0.12.5), `uuid` (≥ 11.1.1) and `glob` (≥ 14.0.6), and drizzle-kit's dev-only `esbuild` (≥ 0.25), to patched versions; `packages/core/test/xlsx-deps.test.ts` checks ExcelJS still reads, writes and round-trips with them.
 - The secret scan covers the full history on a push that creates a branch (it used to fail on a root commit), and can be run by hand.
 
+### Fixed
+- OPS-6 primary harness: commands run with `docker run --init`, since QEMU as PID 1 hangs on SIGILL instead of exiting 132 (this hung the first release run). Every docker command in `scripts/ops6.mjs` has a time limit. Pull-request CI now runs the primary harness too, on an arm64 runner.
+
 ### Added
 - Parsers for Efergy E-Max `HH.CSV`, `DD.CSV` and `MM.CSV`, the hourly sheet of a TOU calculator workbook (`.xlsx`), and Hydro One Green Button XML (hourly intervals with cost, TOU code and quality, plus bill summaries).
 - Data-quality engine: gaps, dropouts, duplicates, suspect edges, outliers, flat-lines, DST anomalies, daily and monthly cross-checks, coverage and a health score.

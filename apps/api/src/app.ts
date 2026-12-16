@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { type Access, roleAtLeast } from "@coachpotato/schema";
 import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
 import multipart from "@fastify/multipart";
@@ -32,6 +33,7 @@ import { inboxRoutes } from "./routes/inbox.ts";
 import { maintenanceRoutes } from "./routes/maintenance.ts";
 import { meterRoutes } from "./routes/meter.ts";
 import { settingsRoutes } from "./routes/settings.ts";
+import { userRoutes } from "./routes/users.ts";
 
 import { APP_VERSION } from "./version.ts";
 
@@ -45,6 +47,10 @@ declare module "fastify" {
   interface FastifyRequest {
     user: SessionUser | null;
     auditWritten: boolean;
+  }
+  interface FastifyContextConfig {
+    /** Who may call this route (AUTH-3). Every route declares one; see `ACCESS` in app.ts. */
+    access?: Access;
   }
   interface FastifyInstance {
     db: Db;
@@ -91,9 +97,36 @@ export function requireUser(req: FastifyRequest, reply: FastifyReply): SessionUs
   return req.user;
 }
 
-export async function requireAdmin(req: FastifyRequest, reply: FastifyReply) {
+/** Route options for each access level, e.g. `app.get(url, { ...ACCESS.viewer }, handler)`. */
+export const ACCESS = {
+  public: { config: { access: "public" } },
+  viewer: { config: { access: "viewer" } },
+  editor: { config: { access: "editor" } },
+  admin: { config: { access: "admin" } },
+  control: { config: { access: "control" } },
+} as const satisfies Record<Access, { config: { access: Access } }>;
+
+/**
+ * Routes added by plugins (API docs, static web files) can't declare `access` themselves; they
+ * are public. Any other route without `access` is refused (fail closed).
+ */
+export const PLUGIN_PUBLIC = (url: string) =>
+  url.startsWith("/api/docs") || !url.startsWith("/api/");
+
+/** AUTH-3: the role check, run for every request before body validation. */
+export function checkAccess(req: FastifyRequest, reply: FastifyReply) {
+  const url = req.routeOptions.url;
+  if (url === undefined) return; // no route matched: 404 handler
+  const access = req.routeOptions.config.access ?? (PLUGIN_PUBLIC(url) ? "public" : undefined);
+  if (access === undefined) {
+    req.log.error({ url }, "route has no access policy");
+    return reply.code(500).send({ error: `Route ${url} has no access policy` });
+  }
+  if (access === "public" || access === "control") return;
   if (!req.user) return reply.code(401).send({ error: "Sign in required" });
-  if (req.user.role !== "admin") return reply.code(403).send({ error: "Admin only" });
+  if (!roleAtLeast(req.user.role, access)) {
+    return reply.code(403).send({ error: `Needs the ${access} role or higher` });
+  }
 }
 
 /** Compare origins through URL so default ports (:80, :443) don't matter. */
@@ -165,7 +198,7 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
   });
   await app.register(swaggerUi, { routePrefix: "/api/docs", staticCSP: SWAGGER_CSP });
 
-  // Session lookup, then CSRF for mutating requests.
+  // Session lookup, then CSRF for mutating requests, then the route's role (AUTH-3).
   app.addHook("onRequest", async (req, reply) => {
     const token = req.cookies[SESSION_COOKIE];
     req.user = token ? lookupSession(db, token) : null;
@@ -180,6 +213,8 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
       return reply.code(403).send({ error: "Missing or invalid CSRF token" });
     }
   });
+  // In onRequest, so a refused role gets 401/403 before validation could answer 400.
+  app.addHook("onRequest", async (req, reply) => checkAccess(req, reply));
 
   // AUD-1 backstop: every mutating request leaves an audit row, even when it was refused
   // before reaching a handler (401/403/404/429) or the handler forgot to write one.
@@ -202,7 +237,7 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
     return payload;
   });
 
-  app.get("/api/health", async () => ({ ok: true, version: APP_VERSION }));
+  app.get("/api/health", { ...ACCESS.public }, async () => ({ ok: true, version: APP_VERSION }));
 
   await app.register(authRoutes);
   await app.register(importRoutes);
@@ -217,6 +252,7 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
   await app.register(billRoutes);
   await app.register(meterRoutes);
   await app.register(coachRoutes);
+  await app.register(userRoutes);
   await app.register(controlRoutes(opts.controlToken));
 
   // Production: the built web app on the same port, with SPA fallback for client routes.

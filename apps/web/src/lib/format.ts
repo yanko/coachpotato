@@ -74,3 +74,7 @@ export function downloadText(filename: string, text: string, type = "text/csv;ch
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** A timestamp as local date and time, e.g. "Dec 15, 2026, 3:04 p.m.". */
+export const fmtWhen = (iso: string) =>
+  new Date(iso).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" });

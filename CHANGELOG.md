@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- Multiple users with roles (SPEC AUTH-3): **admin** (everything), **editor** (imports, overrides, settings, rebuild; no users or backups) and **viewer** (read-only, exports included). The API enforces every role on every route; the UI only hides what a role can't use.
+- Users page: one-time invite links (7 days) and password-reset links (24 h) for an admin to copy, change roles, disable/enable (never delete). Disabling ends the user's sessions; the last active admin can't be disabled or demoted. Only token hashes are stored, tokens live in the URL fragment, nothing is emailed, and the public link endpoints are rate-limited like login. Every action is audited.
+- Your account page: role and password change, for every role.
+- Database migration `0004_auth3_invites_resets` (new tables only; a backup is written before it runs).
+
 ### Fixed
 - The container no longer exits at startup when `/inbox` isn't writable (e.g. started without an `/inbox` mount, where Docker's anonymous volume was root-owned). An unusable inbox now pauses with one log warning, the Imports page says why, and it resumes once the folder is writable. The image's `/inbox` is owned by 99:100, so an unmounted inbox works for the default user.
 - `scripts/release.mjs prepare` keeps `### Planned` under Unreleased instead of moving it into the release section.

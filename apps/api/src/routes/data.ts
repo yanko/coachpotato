@@ -3,7 +3,7 @@ import { SensorSettings } from "@coachpotato/schema";
 import { and, asc, count, eq, type SQL } from "drizzle-orm";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { audit, requireAdmin } from "../app.ts";
+import { ACCESS, audit } from "../app.ts";
 import { importConflicts, qualityIssues, readings, sensors } from "../db/schema.ts";
 import { deriveSensor, sensorSettings } from "../ingest/derive.ts";
 
@@ -15,20 +15,20 @@ const Page = z.object({
 
 export const dataRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db } = app;
-  app.addHook("preHandler", requireAdmin);
 
   const sensorView = (s: typeof sensors.$inferSelect) => {
     const { settingsJson, ...rest } = s;
     return { ...rest, settings: sensorSettings(settingsJson) };
   };
 
-  app.get("/api/sensors", async () => ({
+  app.get("/api/sensors", { ...ACCESS.viewer }, async () => ({
     sensors: db.select().from(sensors).orderBy(asc(sensors.id)).all().map(sensorView),
   }));
 
   app.patch(
     "/api/sensors/:id",
     {
+      ...ACCESS.editor,
       schema: {
         params: z.object({ id: z.coerce.number().int().positive() }),
         body: z.object({
@@ -73,7 +73,7 @@ export const dataRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   );
 
-  app.get("/api/conflicts", { schema: { querystring: Page } }, async (req) => {
+  app.get("/api/conflicts", { ...ACCESS.viewer, schema: { querystring: Page } }, async (req) => {
     const where: SQL | undefined = req.query.sensor
       ? eq(importConflicts.sensorId, req.query.sensor)
       : undefined;
@@ -96,7 +96,10 @@ export const dataRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get(
     "/api/quality/issues",
-    { schema: { querystring: Page.extend({ kind: z.string().max(32).optional() }) } },
+    {
+      ...ACCESS.viewer,
+      schema: { querystring: Page.extend({ kind: z.string().max(32).optional() }) },
+    },
     async (req) => {
       const conds: SQL[] = [];
       if (req.query.sensor) conds.push(eq(qualityIssues.sensorId, req.query.sensor));

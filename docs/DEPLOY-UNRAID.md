@@ -103,7 +103,19 @@ Map **Backup copy** to a share whose files live on a different device: the array
 
 ---
 
-## 6. Command line
+## 6. Users
+
+Settings stay with the first admin until you add people. **Users** (in the menu, admins only) → enter a username and a role → **Create invite link** → copy the link and send it yourself (Coach Potato sends no email). The link works once and expires after 7 days. The person opens it, chooses a password and is signed in.
+
+- **Viewer**: dashboards, reports and exports. **Editor**: also imports, overrides, sensor and tariff settings, rebuild. **Admin**: also users, backups, restore, factory reset and the audit log.
+- **Forgot password:** Users → **Reset link** next to the person (valid 24 h). Using it signs them out everywhere else. If no admin can sign in: `docker exec coachpotato coachpotato reset-admin-password`.
+- **Disable** ends the person's sessions at once; they're never deleted, and **Enable** brings them back. The last active admin can't be disabled or demoted.
+
+Links contain the address you opened Coach Potato at (e.g. `http://192.0.2.10:8080/invite#…`). Use the address the other person will reach it at.
+
+---
+
+## 7. Command line
 
 From Unraid's terminal (or the container's console):
 ```bash
@@ -113,14 +125,14 @@ Other commands: `restore <zip>`, `rebuild`, `reset-admin-password [user]`, `fact
 
 ---
 
-## 7. Other ways to run it
+## 8. Other ways to run it
 
 - **Compose Manager plugin** (or any Docker host): `compose.prod.yaml` in the repository runs the same image; set `COACHPOTATO_CONFIG` and `COACHPOTATO_INBOX` to real paths and uncomment the backup-copy line.
 - **A private image** (if you build your own): create a GitHub token with `read:packages` and run `docker login ghcr.io` in Unraid's terminal. Unraid keeps `/root` in RAM, so the login is lost on reboot; a public image avoids that.
 
 ---
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 | Symptom | Fix |
 |---|---|

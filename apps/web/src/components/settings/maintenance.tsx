@@ -16,6 +16,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, type BackupInfo, setCsrf } from "@/lib/api";
+import { fmtWhen } from "@/lib/format";
 import { invalidateData, q, queryClient } from "@/lib/queries";
 import { useSetting } from "@/lib/settings";
 import { field, hint, SettingCard } from "./common";
@@ -36,8 +37,6 @@ export const fmtBytes = (n: number) =>
     : n < 1024 ** 2
       ? `${(n / 1024).toFixed(1)} KB`
       : `${(n / 1024 ** 2).toFixed(1)} MB`;
-const fmtWhen = (iso: string) =>
-  new Date(iso).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" });
 
 const refreshAll = async () => {
   await queryClient.invalidateQueries();
@@ -441,5 +440,59 @@ export function MaintenanceSettings() {
       </p>
       {dialog}
     </div>
+  );
+}
+
+/** For editors: rebuild only (backups, restore, factory reset and the audit log are admin-only). */
+export function RebuildCard() {
+  const [open, setOpen] = useState(false);
+  const run = useMutation({
+    mutationFn: () =>
+      api.post<{ safetyBackup: string; unchanged: boolean; rows: number; files: number }>(
+        "/api/maintenance/rebuild",
+        { confirm: true },
+      ),
+    onSuccess: async (x) => {
+      setOpen(false);
+      toast.success(
+        `Rebuilt ${x.rows.toLocaleString()} rows from ${x.files} files: ${x.unchanged ? "identical to before" : "the data changed"}.`,
+      );
+      await refreshAll();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  return (
+    <SettingCard
+      title="Repair"
+      description="Rarely needed. Takes a safety backup first. Backups, restore and factory reset are for admins."
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="font-medium">Rebuild from raw files</p>
+          <p className={hint}>Re-derives all readings and findings from the archived originals.</p>
+        </div>
+        <Button variant="outline" onClick={() => setOpen(true)}>
+          <Wrench /> Rebuild…
+        </Button>
+      </div>
+      {open ? (
+        <Dialog
+          open
+          onOpenChange={(o) => !o && setOpen(false)}
+          title="Rebuild from raw files?"
+          description="Throws away every derived reading and data-quality finding, re-reads each archived file in import order (checking its SHA-256), and derives everything again. Overrides, settings and users stay."
+          footer={
+            <>
+              <Button variant="outline" onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={() => run.mutate()} disabled={run.isPending}>
+                {run.isPending ? "Rebuilding…" : "Rebuild"}
+              </Button>
+            </>
+          }
+        />
+      ) : null}
+    </SettingCard>
   );
 }

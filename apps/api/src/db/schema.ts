@@ -25,6 +25,42 @@ export const users = sqliteTable("users", {
   lockedUntil: text("locked_until"),
 });
 
+/** AUTH-3: one-time invite links. Only the token's SHA-256 is stored. */
+export const invites = sqliteTable(
+  "invites",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    tokenHash: text("token_hash").notNull().unique(),
+    username: text("username").notNull(),
+    role: text("role", { enum: ["admin", "editor", "viewer"] }).notNull(),
+    createdBy: integer("created_by").references(() => users.id),
+    createdAt: text("created_at").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    usedAt: text("used_at"),
+    usedBy: integer("used_by").references(() => users.id),
+    revokedAt: text("revoked_at"),
+  },
+  (t) => [index("invites_username_idx").on(t.username)],
+);
+
+/** AUTH-3: admin-issued one-time password-reset links. Only the token's SHA-256 is stored. */
+export const passwordResets = sqliteTable(
+  "password_resets",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    tokenHash: text("token_hash").notNull().unique(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id),
+    createdBy: integer("created_by").references(() => users.id),
+    createdAt: text("created_at").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    usedAt: text("used_at"),
+    revokedAt: text("revoked_at"),
+  },
+  (t) => [index("password_resets_user_idx").on(t.userId)],
+);
+
 export const sessions = sqliteTable(
   "sessions",
   {

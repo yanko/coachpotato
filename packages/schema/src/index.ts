@@ -195,3 +195,38 @@ export const TariffPriceEdit = z.object({
   source: z.string().trim().min(1).max(300),
 });
 export type TariffPriceEdit = z.infer<typeof TariffPriceEdit>;
+
+/** AUTH-1 password length (the API checks; the forms say so). */
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 256;
+
+/**
+ * AUTH-3 roles. They nest: an admin can do everything an editor can, an editor everything a
+ * viewer can. The API enforces them per route (`config.access`); the UI only hides controls.
+ */
+export const Role = z.enum(["viewer", "editor", "admin"]);
+export type Role = z.infer<typeof Role>;
+
+const ROLE_RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2 };
+
+/** True when `role` includes everything `min` may do. */
+export function roleAtLeast(role: Role, min: Role): boolean {
+  return ROLE_RANK[role] >= ROLE_RANK[min];
+}
+
+/**
+ * A route's access level: `public` (no sign-in), a minimum role, or `control` (the CLI's token,
+ * checked by the route itself).
+ */
+export type Access = "public" | Role | "control";
+
+export const ROLE_DESCRIPTIONS: Record<Role, string> = {
+  viewer: "Read-only: dashboards, reports and exports.",
+  editor: "Viewer, plus imports, overrides, sensor and tariff settings, and rebuilds.",
+  admin: "Everything: users, backups, restore, factory reset and the audit log.",
+};
+
+/** The minimum role that may change a setting. Backup settings are admin-only, like backups. */
+export function settingMinRole(key: string): Role {
+  return key.startsWith("backup.") ? "admin" : "editor";
+}

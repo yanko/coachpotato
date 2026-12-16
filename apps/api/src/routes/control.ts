@@ -7,6 +7,7 @@ import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { ACCESS } from "../app.ts";
 import type { Actor } from "../audit.ts";
 import {
   createBackup,
@@ -27,7 +28,8 @@ export const controlRoutes =
   (token: string | undefined): FastifyPluginAsyncZod =>
   async (app) => {
     const ctx = app.ops;
-    app.addHook("preHandler", async (req, reply) => {
+    // onRequest, like the role check: a wrong token gets 403 before validation could answer 400.
+    app.addHook("onRequest", async (req, reply) => {
       const given = req.headers["x-coachpotato-control"];
       const ok =
         token !== undefined &&
@@ -40,6 +42,7 @@ export const controlRoutes =
     app.post(
       "/api/control/:command",
       {
+        ...ACCESS.control,
         schema: {
           params: z.object({
             command: z.enum([

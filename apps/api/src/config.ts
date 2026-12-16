@@ -15,6 +15,8 @@ export interface Config {
   sessionTtlHours: number;
   loginMaxFailed: number;
   loginLockMinutes: number;
+  /** Requests a minute per IP on sign-in, setup, password change and invite/reset links. */
+  authRatePerMinute: number;
   logLevel: string;
   /** Built web app (apps/web/dist) served on the same port; null when it isn't built. */
   webDist: string | null;
@@ -51,6 +53,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionTtlHours: int(env.SESSION_TTL_HOURS, 24 * 14),
     loginMaxFailed: int(env.LOGIN_MAX_FAILED, 5),
     loginLockMinutes: int(env.LOGIN_LOCK_MINUTES, 15),
+    authRatePerMinute: Math.max(1, int(env.AUTH_RATE_PER_MIN, 10)),
     logLevel: env.LOG_LEVEL ?? "info",
     webDist: webDistFrom(env.WEB_DIST),
     backupCopyDir: env.BACKUP_COPY_DIR ? resolve(env.BACKUP_COPY_DIR) : null,

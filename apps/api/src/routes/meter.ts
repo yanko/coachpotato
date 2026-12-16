@@ -14,7 +14,7 @@ import { ClockMode, SensorSettings } from "@coachpotato/schema";
 import { eq } from "drizzle-orm";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { audit, requireAdmin } from "../app.ts";
+import { ACCESS, audit } from "../app.ts";
 import { readings, sensors } from "../db/schema.ts";
 import { deriveSensor, sensorSettings } from "../ingest/derive.ts";
 import { loadCleaned, loadMeterHours, meterSensor, pickSensor, SensorQuery } from "../load.ts";
@@ -24,11 +24,10 @@ const SUGGEST_MARGIN = 0.01;
 
 export const meterRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db } = app;
-  app.addHook("preHandler", requireAdmin);
 
   app.get(
     "/api/analytics/meter-check",
-    { schema: { querystring: SensorQuery } },
+    { ...ACCESS.viewer, schema: { querystring: SensorQuery } },
     async (req, reply) => {
       const clamp = pickSensor(db, req.query.sensor);
       if (clamp?.kind !== "ct") return reply.code(404).send({ error: "No clamp sensor" });
@@ -84,6 +83,7 @@ export const meterRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post(
     "/api/sensors/:id/clock",
     {
+      ...ACCESS.editor,
       schema: {
         params: z.object({ id: z.coerce.number().int().positive() }),
         body: z.object({

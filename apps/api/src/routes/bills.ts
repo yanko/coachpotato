@@ -5,7 +5,7 @@
 import { type BillComponent, billEnergy, type EspiBillLine, impliedRates } from "@coachpotato/core";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { requireAdmin } from "../app.ts";
+import { ACCESS } from "../app.ts";
 import type { Db } from "../db/index.ts";
 
 interface BillRow {
@@ -67,10 +67,10 @@ export function loadBills(db: Db, sensorId?: number) {
 
 export const billRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db } = app;
-  app.addHook("preHandler", requireAdmin);
   app.get(
     "/api/bills",
     {
+      ...ACCESS.viewer,
       schema: { querystring: z.object({ sensor: z.coerce.number().int().positive().optional() }) },
     },
     async (req) => ({ bills: loadBills(db, req.query.sensor) }),

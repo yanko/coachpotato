@@ -7,7 +7,7 @@ import { NewOverride } from "@coachpotato/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { audit, requireAdmin } from "../app.ts";
+import { ACCESS, audit } from "../app.ts";
 import { readingOverrides } from "../db/schema.ts";
 import { sensorSettings } from "../ingest/derive.ts";
 import {
@@ -36,67 +36,74 @@ const view = (r: OverrideRow) => ({
 
 export const adjustRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db } = app;
-  app.addHook("preHandler", requireAdmin);
 
   /** Every override (active and reverted) with what each active one does now. */
-  app.get("/api/overrides", { schema: { querystring: SensorQuery } }, async (req, reply) => {
-    const s = pickSensor(db, req.query.sensor);
-    if (!s) return reply.code(req.query.sensor ? 404 : 200).send({ sensor: null, overrides: [] });
-    const rows = overrideRows(db, s.id);
-    const active = rows.filter((r) => !r.revertedAt);
-    const { effects } = applyOverrides(loadCleaned(db, s.id), active.map(toOverride));
-    const byId = new Map(effects.map((e) => [e.id, e]));
-    return {
-      sensor: sensorView(s),
-      overrides: rows.reverse().map((r) => ({ ...view(r), effect: byId.get(r.id) ?? null })),
-    };
-  });
+  app.get(
+    "/api/overrides",
+    { ...ACCESS.viewer, schema: { querystring: SensorQuery } },
+    async (req, reply) => {
+      const s = pickSensor(db, req.query.sensor);
+      if (!s) return reply.code(req.query.sensor ? 404 : 200).send({ sensor: null, overrides: [] });
+      const rows = overrideRows(db, s.id);
+      const active = rows.filter((r) => !r.revertedAt);
+      const { effects } = applyOverrides(loadCleaned(db, s.id), active.map(toOverride));
+      const byId = new Map(effects.map((e) => [e.id, e]));
+      return {
+        sensor: sensorView(s),
+        overrides: rows.reverse().map((r) => ({ ...view(r), effect: byId.get(r.id) ?? null })),
+      };
+    },
+  );
 
-  app.post("/api/overrides", { schema: { body: NewOverride } }, async (req, reply) => {
-    const s = pickSensor(db, req.body.sensorId);
-    const b = req.body;
-    const problem = !s
-      ? "No such sensor"
-      : overrideProblem({ from: b.from, to: b.to, op: b.op, value: b.value });
-    if (problem || !s) {
-      reply.code(s ? 422 : 404);
+  app.post(
+    "/api/overrides",
+    { ...ACCESS.editor, schema: { body: NewOverride } },
+    async (req, reply) => {
+      const s = pickSensor(db, req.body.sensorId);
+      const b = req.body;
+      const problem = !s
+        ? "No such sensor"
+        : overrideProblem({ from: b.from, to: b.to, op: b.op, value: b.value });
+      if (problem || !s) {
+        reply.code(s ? 422 : 404);
+        audit(req, reply, {
+          action: "override.reject",
+          entityType: "reading_override",
+          after: { ...b, problem },
+        });
+        return { error: problem };
+      }
+      const row = db
+        .insert(readingOverrides)
+        .values({
+          sensorId: s.id,
+          rangeStart: b.from,
+          rangeEnd: b.to,
+          op: b.op,
+          value: b.value,
+          reason: b.reason,
+          createdBy: req.user?.username ?? "admin",
+          createdAt: new Date().toISOString(),
+        })
+        .returning()
+        .get();
+      const active = overrideRows(db, s.id, true).map(toOverride);
+      const effect =
+        applyOverrides(loadCleaned(db, s.id), active).effects.find((e) => e.id === row.id) ?? null;
+      reply.code(201);
       audit(req, reply, {
-        action: "override.reject",
+        action: "override.create",
         entityType: "reading_override",
-        after: { ...b, problem },
+        entityId: row.id,
+        after: { ...view(row), effect },
       });
-      return { error: problem };
-    }
-    const row = db
-      .insert(readingOverrides)
-      .values({
-        sensorId: s.id,
-        rangeStart: b.from,
-        rangeEnd: b.to,
-        op: b.op,
-        value: b.value,
-        reason: b.reason,
-        createdBy: req.user?.username ?? "admin",
-        createdAt: new Date().toISOString(),
-      })
-      .returning()
-      .get();
-    const active = overrideRows(db, s.id, true).map(toOverride);
-    const effect =
-      applyOverrides(loadCleaned(db, s.id), active).effects.find((e) => e.id === row.id) ?? null;
-    reply.code(201);
-    audit(req, reply, {
-      action: "override.create",
-      entityType: "reading_override",
-      entityId: row.id,
-      after: { ...view(row), effect },
-    });
-    return { ...view(row), effect };
-  });
+      return { ...view(row), effect };
+    },
+  );
 
   app.post(
     "/api/overrides/:id/revert",
-    { schema: { params: z.object({ id: z.coerce.number().int().positive() }) } },
+    { ...ACCESS.editor, schema: { params: z.object({ id: z.coerce.number().int().positive() }) } },
     async (req, reply) => {
       const before = db
         .select()
@@ -132,7 +139,7 @@ export const adjustRoutes: FastifyPluginAsyncZod = async (app) => {
   /** "What changed?": totals per layer and month, and each active override's effect. */
   app.get(
     "/api/analytics/changes",
-    { schema: { querystring: SensorQuery } },
+    { ...ACCESS.viewer, schema: { querystring: SensorQuery } },
     async (req, reply) => {
       const s = pickSensor(db, req.query.sensor);
       if (!s) return reply.code(req.query.sensor ? 404 : 200).send({ sensor: null });

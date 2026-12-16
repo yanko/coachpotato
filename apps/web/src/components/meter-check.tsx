@@ -10,10 +10,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { api } from "@/lib/api";
 import { fmtDate, fmtNum2 } from "@/lib/format";
 import { invalidateData, q } from "@/lib/queries";
+import { useCan } from "@/lib/role";
 
 const fmtR = (r: number | null | undefined) => (r === null || r === undefined ? "—" : r.toFixed(3));
 
 export function MeterCheckCard({ sensorId }: { sensorId: number }) {
+  const canApply = useCan("editor");
   const m = useQuery(q.meterCheck());
   const apply = useMutation({
     mutationFn: (c: { clockMode: string; clockOffsetMinutes: number | null; r: number | null }) =>
@@ -48,7 +50,11 @@ export function MeterCheckCard({ sensorId }: { sensorId: number }) {
               `Not enough overlapping hours to judge yet (needs ${detection.minHours}; ${detection.candidates[0]?.n ?? 0} so far).`
             )}
           </p>
-          {suggestion ? (
+          {suggestion && !canApply ? (
+            <p className="text-muted-foreground">
+              Suggested: {suggestion.label}. An editor or admin can apply it.
+            </p>
+          ) : suggestion ? (
             <Button
               size="sm"
               disabled={apply.isPending}

@@ -1,0 +1,275 @@
+name: Candidate
+
+# A release candidate image for testing on real hardware before a release, run by hand:
+#   gh workflow run candidate.yml -f ref=<full commit SHA on main> -f version=0.2.0-rc.1
+#
+#   guard    the commit is on main, the version looks like x.y.z-rc.N, and that tag isn't in
+#            GHCR yet (a candidate is never overwritten)
+#   verify   lint, typecheck, tests at that commit
+#   image    build linux/amd64 and linux/arm64 at that commit, versioned x.y.z-rc.N in the build
+#            only (nothing is committed), and push them by digest: nothing is tagged yet
+#   ops6     AVX2-free gate (SPEC OPS-6): both harnesses with their controls, as in a release
+#   lan      the UI over a non-localhost address (scripts/lan-smoke.mjs); /api/health must
+#            report x.y.z-rc.N
+#   publish  only if all passed: tag :x.y.z-rc.N. Never :latest, no git tag, no GitHub release.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Full commit SHA on main to build
+        required: true
+      version:
+        description: Candidate version, e.g. 0.2.0-rc.1
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: candidate-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  BINFMT_IMAGE: tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+  REF: ${{ inputs.ref }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check the inputs
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] || { echo "::error::version must look like 0.2.0-rc.1"; exit 1; }
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::ref must be a full commit SHA"; exit 1; }
+          git merge-base --is-ancestor "$REF" origin/main || { echo "::error::$REF is not on main"; exit 1; }
+          repo="${GITHUB_REPOSITORY_OWNER,,}/coachpotato"
+          token="$(curl -fsS "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -r .token)"
+          code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json' "https://ghcr.io/v2/${repo}/manifests/${VERSION}")"
+          [ "$code" = 404 ] || { echo "::error::ghcr.io/${repo}:${VERSION} already exists (HTTP $code); use the next rc number"; exit 1; }
+          echo "Building $REF as $VERSION"
+
+  verify:
+    needs: guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:native
+      - run: pnpm lint && pnpm typecheck && pnpm test
+
+  image:
+    needs: verify
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Version the build as the candidate (not committed)
+        run: |
+          for f in package.json apps/*/package.json packages/*/package.json; do
+            node -e 'const fs=require("fs");const f=process.argv[1];const p=JSON.parse(fs.readFileSync(f,"utf8"));p.version=process.env.VERSION;fs.writeFileSync(f,JSON.stringify(p,null,2)+"\n")' "$f"
+          done
+          grep -h '"version"' package.json apps/*/package.json packages/*/package.json
+      - name: Image name
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/coachpotato" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          labels: |
+            org.opencontainers.image.title=Coach Potato
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.version=${{ inputs.version }}
+            org.opencontainers.image.revision=${{ inputs.ref }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          outputs: type=image,name=${{ steps.name.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=${{ matrix.platform }}
+      - name: Save digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          mkdir -p digests
+          echo "$DIGEST" > "digests/${PLATFORM//\//-}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ strategy.job-index }}
+          path: digests/*
+          retention-days: 1
+
+  ops6:
+    name: OPS-6 AVX2-free gate
+    needs: image
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: ${{ env.BINFMT_IMAGE }}
+          platforms: amd64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - name: Pull the amd64 image by digest
+        id: ref
+        run: |
+          ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/coachpotato@$(cat digests/linux-amd64)"
+          docker pull --platform linux/amd64 "$ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - name: Primary harness (binfmt + QEMU_CPU)
+        env:
+          IMG: ${{ steps.ref.outputs.ref }}
+        run: node scripts/ops6.mjs --image "$IMG" --harness binfmt --binfmt-image "$BINFMT_IMAGE"
+      - name: Fallback harness (rootfs + qemu-user -cpu SandyBridge)
+        env:
+          IMG: ${{ steps.ref.outputs.ref }}
+        run: node scripts/ops6.mjs --image "$IMG" --harness chroot
+
+  lan:
+    name: LAN smoke + version
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm install --frozen-lockfile --filter @coachpotato/web
+      - run: pnpm --filter @coachpotato/web exec playwright install --with-deps chromium
+      - name: Start the image, check its version, LAN smoke
+        run: |
+          ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/coachpotato@$(cat digests/linux-amd64)"
+          # No /inbox mount on purpose, as in CI.
+          docker run -d --name lan "$ref"
+          ip="$(docker inspect lan --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          for i in $(seq 60); do curl -fsS "http://$ip:8080/api/health" >/dev/null 2>&1 && break; sleep 1; done
+          got="$(curl -fsS "http://$ip:8080/api/health" | jq -r .version)"
+          [ "$got" = "$VERSION" ] || { echo "::error::/api/health reports $got, expected $VERSION"; docker logs lan; exit 1; }
+          echo "/api/health reports $got"
+          node scripts/lan-smoke.mjs --url "http://$ip:8080" || { docker logs lan; exit 1; }
+          docker rm -f lan
+
+  publish:
+    needs: [image, ops6, lan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # tag the image
+      id-token: write # sign the provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag the multi-arch image (:version only, never :latest)
+        id: index
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/coachpotato"
+          latest_before="$(docker buildx imagetools inspect "$image:latest" --format '{{json .Manifest}}' | jq -r .digest)"
+          docker buildx imagetools create -t "$image:$VERSION" \
+            "$image@$(cat digests/linux-amd64)" "$image@$(cat digests/linux-arm64)"
+          docker buildx imagetools inspect "$image:$VERSION"
+          digest="$(docker buildx imagetools inspect "$image:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)"
+          latest_after="$(docker buildx imagetools inspect "$image:latest" --format '{{json .Manifest}}' | jq -r .digest)"
+          [ "$latest_before" = "$latest_after" ] || { echo "::error::latest moved"; exit 1; }
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "### $image:$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "Digest \`$digest\`, commit \`$REF\`. \`:latest\` unchanged (\`$latest_after\`)." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.index.outputs.image }}
+          subject-digest: ${{ steps.index.outputs.digest }}
+          push-to-registry: true
+      - name: Anonymous pull works
+        run: |
+          repo="${GITHUB_REPOSITORY_OWNER,,}/coachpotato"
+          token="$(curl -fsS "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -r .token)"
+          code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json' "https://ghcr.io/v2/${repo}/manifests/${VERSION}")"
+          [ "$code" = 200 ] || { echo "::error::anonymous pull of :$VERSION gave HTTP $code"; exit 1; }
+          echo "Anonymous pull of :$VERSION works."

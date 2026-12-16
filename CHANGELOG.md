@@ -18,6 +18,7 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Changed
 - `OPS-6 (primary harness)` is a required check on `main`.
+- A manual "Candidate" workflow builds a release candidate image (`:<x.y.z>-rc.<n>`) from a commit on `main`, with the OPS-6 gate and the LAN smoke test, for testing on real hardware before a release. It never moves `:latest`.
 
 ### Planned
 - Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).

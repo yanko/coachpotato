@@ -149,6 +149,7 @@ node scripts/lan-smoke.mjs --url http://<your-lan-ip>:18110
 
 `main` is protected (`docs/BRANCH-PROTECTION.md`): every change, a release included, lands through a pull request. `scripts/release.mjs` never pushes; each step prints the commands for the next.
 
+0. *Optional, before a release:* test a candidate image on real hardware. `gh workflow run candidate.yml -f ref=<full SHA on main> -f version=<x.y.z>-rc.<n>` runs `.github/workflows/candidate.yml`. It verifies that commit, builds amd64 and arm64 with the build versioned `<x.y.z>-rc.<n>` (nothing is committed), runs the OPS-6 gate (both harnesses) and the LAN smoke (`/api/health` must report the rc version), then pushes only `ghcr.io/<owner>/coachpotato:<x.y.z>-rc.<n>`. It never moves `:latest`, creates no git tag or GitHub release, and refuses an rc tag that already exists.
 1. On an up-to-date `main`: `node scripts/release.mjs prepare <x.y.z>` creates `release/v<x.y.z>`, bumps every `package.json`, moves the CHANGELOG's Unreleased section under the version and commits.
 2. Push the branch and open the pull request (the script prints both commands). Merge it (rebase or squash) once the checks are green.
 3. `git switch main && git pull --ff-only`, then `node scripts/release.mjs tag <x.y.z>`: it checks that the merged commit carries the version and its CHANGELOG section, and creates the annotated tag on it. Then `git push origin v<x.y.z>` (version tags: admins only).

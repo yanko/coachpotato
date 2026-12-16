@@ -10,12 +10,12 @@ import {
   overview,
   planComparison,
 } from "@coachpotato/core";
-import { count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { ACCESS } from "../app.ts";
-import { importConflicts, sourceFiles } from "../db/schema.ts";
+import { importConflicts, readings, sourceFiles } from "../db/schema.ts";
 import {
   costOptions,
   HourText,
@@ -58,12 +58,17 @@ export const analyticsRoutes: FastifyPluginAsyncZod = async (app) => {
         .from(sourceFiles)
         .orderBy(desc(sourceFiles.importOrder))
         .get();
-      const lastHh = db
-        .select({ end: sourceFiles.rangeEnd })
-        .from(sourceFiles)
-        .where(eq(sourceFiles.granularity, "hour"))
-        .orderBy(desc(sourceFiles.rangeEnd))
-        .get();
+      // ING-10 "Data through": the last stored hour per source (by instant, not file ranges,
+      // whose clamp and meter keys don't sort together).
+      const lastHour = (sensorId: number) =>
+        db
+          .select({ key: readings.periodKey, startUtc: readings.periodStartUtc })
+          .from(readings)
+          .where(and(eq(readings.sensorId, sensorId), eq(readings.granularity, "hour")))
+          .orderBy(desc(readings.periodStartUtc))
+          .get() ?? null;
+      const clampLast = s.kind === "ct" ? lastHour(s.id) : null;
+      const anyMeter = meterSensor(db);
       // KPIs follow the layer; the health score is always about the data itself (cleaned).
       const o = { ...overview(hours, issues), health: overview(cleaned, issues).health };
       // Plan advice is for the bill payer. A sub-unit clamp on a shared meter isn't the whole
@@ -88,7 +93,12 @@ export const analyticsRoutes: FastifyPluginAsyncZod = async (app) => {
             .where(eq(importConflicts.sensorId, s.id))
             .get()?.n ?? 0,
         lastImport: lastImport ?? null,
-        lastHourlyReading: lastHh?.end ?? null,
+        lastHourlyReading: (clampLast ?? lastHour(s.id))?.key ?? null,
+        dataThrough: {
+          clamp: clampLast && { sensor: s.name, ...clampLast },
+          meter: anyMeter ? { sensor: anyMeter.name, ...(lastHour(anyMeter.id) ?? {}) } : null,
+          lastImport: lastImport ?? null,
+        },
         costs: costs && {
           source: planSensor === s ? ("sensor" as const) : ("account" as const),
           sensorId: planSensor.id,

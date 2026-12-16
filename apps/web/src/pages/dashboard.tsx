@@ -7,10 +7,12 @@ import { DailyChart, PLAN_NAMES, SwatchHatch, SwatchInline } from "@/components/
 import { useChartTheme } from "@/components/charts/EChart";
 import { LoadError, Loading, NoData } from "@/components/empty";
 import { HealthSummary } from "@/components/health-summary";
+import { InfoTip } from "@/components/info-tip";
 import { Kpi } from "@/components/kpi";
 import { PageHeader } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { OverviewResponse } from "@/lib/api";
 import {
   fmtCents,
   fmtDate,
@@ -19,7 +21,9 @@ import {
   fmtMonthList,
   fmtNum2,
   fmtPct,
+  fmtToronto,
   fmtW,
+  fmtWhen,
   fmtWindow,
 } from "@/lib/format";
 import { useLayer } from "@/lib/layer";
@@ -63,6 +67,7 @@ export function DashboardPage() {
           </>
         }
       />
+      <DataThrough through={o.data.dataThrough} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi
           label="Measured, last 12 months"
@@ -196,5 +201,37 @@ export function DashboardPage() {
         {d.data ? <DailyChart days={days} /> : <Loading />}
       </ChartCard>
     </>
+  );
+}
+
+/** ING-10: how fresh each source is, so a new import's effect is visible at a glance. */
+function DataThrough({ through }: { through: OverviewResponse["dataThrough"] }) {
+  if (!through) return null;
+  const items: [string, string, string][] = [];
+  if (through.clamp)
+    items.push(["clamp", through.clamp.sensor, `${fmtHour(through.clamp.key)} (device clock)`]);
+  if (through.meter?.startUtc)
+    items.push(["meter", through.meter.sensor, fmtToronto(through.meter.startUtc)]);
+  if (through.lastImport)
+    items.push([
+      "import",
+      "Last import",
+      `${fmtWhen(through.lastImport.at)} (${through.lastImport.filename})`,
+    ]);
+  if (!items.length) return null;
+  return (
+    <section
+      aria-label="Data through"
+      className="text-muted-foreground -mt-2 mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm"
+    >
+      <span className="text-foreground flex items-center gap-1 font-medium">
+        Data through <InfoTip term="dataThrough" />
+      </span>
+      {items.map(([id, label, value]) => (
+        <span key={id} data-testid={`data-through-${id}`}>
+          {label}: <span className="text-foreground tabular-nums">{value}</span>
+        </span>
+      ))}
+    </section>
   );
 }

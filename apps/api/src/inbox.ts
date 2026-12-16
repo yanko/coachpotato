@@ -178,9 +178,13 @@ export class InboxWatcher {
     renameSync(path, target);
     writeFileSync(
       `${target}.log`,
-      `${JSON.stringify({ file: name, at: stamp, ok, error, result }, null, 2)}\n`,
+      `${JSON.stringify({ file: name, at: stamp, ok, summary: result?.summary ?? result?.message, error, result }, null, 2)}\n`,
     );
-    if (ok) this.o.log?.info({ file: name, status: result?.status }, "inbox import");
+    if (ok)
+      this.o.log?.info(
+        { file: name, status: result?.status, summary: result?.summary },
+        `inbox import: ${name}${result?.summary ? ` — ${result.summary}` : ""}`,
+      );
     else this.o.log?.error({ file: name, error }, "inbox import failed");
     return { file: name, movedTo: target, result, error };
   }

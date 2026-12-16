@@ -2,12 +2,19 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { analyzeHourly, type Granularity } from "@coachpotato/core";
+import {
+  analyzeHourly,
+  computeDelta,
+  describeDelta,
+  type Granularity,
+  type ImportDelta,
+  previewDelta,
+} from "@coachpotato/core";
 import { SensorSettings } from "@coachpotato/schema";
-import { and, eq, inArray, max } from "drizzle-orm";
+import { and, count, eq, inArray, max } from "drizzle-orm";
 import { type AuditEntry, writeAudit } from "../audit.ts";
 import type { Db } from "../db/index.ts";
-import { readings, sensors, sourceFiles } from "../db/schema.ts";
+import { importConflicts, readings, sensors, sourceFiles } from "../db/schema.ts";
 import { deriveSensor, KWH_EPSILON } from "./derive.ts";
 import { type ParsedUpload, parseUpload, RefusedFileError, UploadError } from "./parse.ts";
 
@@ -40,6 +47,10 @@ export interface ImportResult {
   errors?: { line: number; message: string }[];
   sourceFileId?: number;
   message?: string;
+  /** ING-10: what this file adds or changed, per sensor (a dry run's is an estimate). */
+  delta?: ImportDelta[];
+  /** The delta as plain sentences, one per sensor. */
+  summary?: string;
   /** First conflicting keys, so the dry run can show examples. */
   conflictSamples?: { sensor: string; periodKey: string; existing: number; incoming: number }[];
 }
@@ -66,7 +77,10 @@ function onlyCtSensor(db: Db): string | undefined {
   return cts.length === 1 ? cts[0]?.ext : undefined;
 }
 
-function diffAgainstDb(db: Db, p: ParsedUpload): Pick<ImportResult, "diff" | "conflictSamples"> {
+function diffAgainstDb(
+  db: Db,
+  p: ParsedUpload,
+): Pick<ImportResult, "diff" | "conflictSamples" | "delta" | "summary"> {
   const grouped = new Map<string, { sensor: string; key: string; values: number[] }>();
   for (const r of p.rows) {
     const k = `${r.sensorExternalId}\u0000${r.periodKey}`;
@@ -114,7 +128,35 @@ function diffAgainstDb(db: Db, p: ParsedUpload): Pick<ImportResult, "diff" | "co
     diff.dropoutHours = dq.hours.filter((h) => h.cls === "dropout").length;
     diff.gapHours = dq.hours.filter((h) => h.cls === "gap").length;
   }
-  return { diff, conflictSamples };
+  const delta = ext.sort().map((s) => {
+    const stored = new Map<string, number>();
+    const incoming = new Map<string, number[]>();
+    for (const [k, v] of existing)
+      if (k.startsWith(`${s}\u0000`)) stored.set(k.slice(s.length + 1), v);
+    for (const g of grouped.values()) if (g.sensor === s) incoming.set(g.key, g.values);
+    return previewDelta(s, p.granularity, stored, incoming);
+  });
+  return { diff, conflictSamples, delta, summary: delta.map(describeDelta).join(" ") };
+}
+
+/** A sensor's stored readings for one granularity, and its conflict count (ING-10). */
+function snapshot(db: Db, sensorId: number, granularity: Granularity) {
+  const m = new Map<string, number>();
+  for (const r of db
+    .select({ k: readings.periodKey, kwh: readings.kwh })
+    .from(readings)
+    .where(and(eq(readings.sensorId, sensorId), eq(readings.granularity, granularity)))
+    .all())
+    m.set(r.k, r.kwh);
+  const c =
+    db
+      .select({ n: count() })
+      .from(importConflicts)
+      .where(
+        and(eq(importConflicts.sensorId, sensorId), eq(importConflicts.granularity, granularity)),
+      )
+      .get()?.n ?? 0;
+  return { m, c };
 }
 
 export async function importFile(db: Db, o: ImportOptions): Promise<ImportResult> {
@@ -189,8 +231,14 @@ export async function importFile(db: Db, o: ImportOptions): Promise<ImportResult
 
   const now = o.audit.ts ?? new Date().toISOString();
   try {
-    const sourceFileId = commit(now);
-    return { ...summary, status: "imported", sourceFileId };
+    const { fileId, delta } = commit(now);
+    return {
+      ...summary,
+      status: "imported",
+      sourceFileId: fileId,
+      delta,
+      summary: delta.map(describeDelta).join(" "),
+    };
   } catch (e) {
     if (!(e instanceof UploadError)) throw e;
     writeAudit(db, {
@@ -201,7 +249,7 @@ export async function importFile(db: Db, o: ImportOptions): Promise<ImportResult
     return { ...summary, status: "rejected", message: e.message };
   }
 
-  function commit(now: string): number {
+  function commit(now: string): { fileId: number; delta: ImportDelta[] } {
     return db.transaction((tx) => {
       const sensorIds = new Map<string, number>();
       for (const ext of sensorExt) {
@@ -261,8 +309,16 @@ export async function importFile(db: Db, o: ImportOptions): Promise<ImportResult
         })
         .returning()
         .get();
+      const before = new Map(
+        [...sensorIds].map(([ext, id]) => [ext, snapshot(db, id, parsed.granularity)]),
+      );
       writeParsedRows(db, file.id, parsed, sensorIds);
       for (const id of sensorIds.values()) deriveSensor(db, id, parsed.granularity);
+      const delta = [...sensorIds].map(([ext, id]) => {
+        const b = before.get(ext) ?? { m: new Map<string, number>(), c: 0 };
+        const a = snapshot(db, id, parsed.granularity);
+        return computeDelta(ext, parsed.granularity, b.m, a.m, b.c, a.c);
+      });
       writeAudit(db, {
         ...auditBase,
         action: "import.commit",
@@ -275,9 +331,11 @@ export async function importFile(db: Db, o: ImportOptions): Promise<ImportResult
           sensors: sensorExt,
           range: summary.range,
           diff: summary.diff,
+          delta,
+          summary: delta.map(describeDelta).join(" "),
         },
       });
-      return file.id;
+      return { fileId: file.id, delta };
     });
   }
 }

@@ -4,6 +4,7 @@ export * from "./analytics/offset.ts";
 export * from "./analytics/plans.ts";
 export * from "./analytics/series.ts";
 export * from "./export/workbook.ts";
+export * from "./ingest/delta.ts";
 export * from "./parsers/detect.ts";
 export * from "./parsers/efergy-csv.ts";
 export * from "./parsers/espi.ts";

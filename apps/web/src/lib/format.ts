@@ -75,6 +75,14 @@ export function downloadText(filename: string, text: string, type = "text/csv;ch
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** A UTC instant as Toronto date and time (the utility meter's clock). */
+export const fmtToronto = (iso: string) =>
+  new Date(iso).toLocaleString("en-CA", {
+    timeZone: "America/Toronto",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
 /** A timestamp as local date and time, e.g. "Dec 15, 2026, 3:04 p.m.". */
 export const fmtWhen = (iso: string) =>
   new Date(iso).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" });

@@ -39,7 +39,11 @@ export async function makeApp(over: Partial<Config> = {}, onRoute?: (r: RouteOpt
   const handle = openDbHandle(join(config.configDir, "coachpotato.db"));
   const db: Db = handle.db;
   ensureTariffSeeds(db);
-  const app = await buildApp(handle, config, { onRoute, controlToken: CONTROL_TOKEN });
+  const app = await buildApp(handle, config, {
+    onRoute,
+    controlToken: CONTROL_TOKEN,
+    logEcho: false,
+  });
   await app.ready();
   return { app, db, config, handle };
 }

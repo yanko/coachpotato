@@ -15,6 +15,7 @@ import type {
   QualityClass,
 } from "@coachpotato/core";
 import type { Role, SettingKey, SettingValue } from "@coachpotato/schema";
+import { trackRequest } from "./telemetry";
 
 export class ApiError extends Error {
   /** HTTP status; 0 when the request never got an answer (network error). */
@@ -44,11 +45,20 @@ async function request<T>(method: string, url: string, body?: unknown | FormData
     payload = JSON.stringify(body);
   }
   let res: Response;
+  const started = performance.now();
   try {
     res = await fetch(url, { method, headers, body: payload, credentials: "same-origin" });
   } catch {
+    trackRequest(method, url, 0, performance.now() - started, null);
     throw new ApiError(0, "Server unavailable");
   }
+  trackRequest(
+    method,
+    url,
+    res.status,
+    performance.now() - started,
+    res.headers.get("x-request-id"),
+  );
   const text = await res.text();
   let json: unknown = null;
   if (text && res.headers.get("content-type")?.includes("json")) {

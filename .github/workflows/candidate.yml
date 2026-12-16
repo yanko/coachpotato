@@ -12,6 +12,9 @@ name: Candidate
 #   lan      the UI over a non-localhost address (scripts/lan-smoke.mjs); /api/health must
 #            report x.y.z-rc.N
 #   publish  only if all passed: tag :x.y.z-rc.N. Never :latest, no git tag, no GitHub release.
+#
+# The commit comes from an input, so every job runs only for the repository owner and uses no
+# Actions cache (nothing built here can seed a cache that main's workflows restore).
 on:
   workflow_dispatch:
     inputs:
@@ -36,6 +39,7 @@ env:
 
 jobs:
   guard:
+    if: github.triggering_actor == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -56,6 +60,7 @@ jobs:
           echo "Building $REF as $VERSION"
 
   verify:
+    if: github.triggering_actor == github.repository_owner
     needs: guard
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -68,12 +73,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-          cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:native
       - run: pnpm lint && pnpm typecheck && pnpm test
 
   image:
+    if: github.triggering_actor == github.repository_owner
     needs: verify
     strategy:
       fail-fast: true
@@ -122,7 +127,6 @@ jobs:
           outputs: type=image,name=${{ steps.name.outputs.image }},push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
           sbom: true
-          cache-from: type=gha,scope=${{ matrix.platform }}
       - name: Save digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -137,6 +141,7 @@ jobs:
           retention-days: 1
 
   ops6:
+    if: github.triggering_actor == github.repository_owner
     name: OPS-6 AVX2-free gate
     needs: image
     runs-on: ubuntu-24.04-arm
@@ -183,6 +188,7 @@ jobs:
         run: node scripts/ops6.mjs --image "$IMG" --harness chroot
 
   lan:
+    if: github.triggering_actor == github.repository_owner
     name: LAN smoke + version
     needs: image
     runs-on: ubuntu-24.04
@@ -225,6 +231,7 @@ jobs:
           docker rm -f lan
 
   publish:
+    if: github.triggering_actor == github.repository_owner
     needs: [image, ops6, lan]
     runs-on: ubuntu-24.04
     timeout-minutes: 15

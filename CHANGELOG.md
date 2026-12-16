@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format is based on 
 - **Activity** (admins): **Audit** is a day-by-day timeline with one plain sentence per entry. It has filters (user, category, outcome, dates, text), a detail panel (field-by-field changes, IP, role at the time, raw JSON), the chain-integrity badge and the CSV export (AUD-2). **Logs** shows server and browser logs live, with Pause/Resume, filters, a category legend and NDJSON export. A request ID shows every log line and audit row for that request (LOG-3).
 
 ### Fixed
+- Under the development server (React StrictMode), leaving a page with a large chart such as the hour × day heatmap could throw "Cannot read properties of null (reading 'layerStack')"; charts now render on the renderer's next frame.
 - The Copy button for invite and reset links failed when the app was opened over plain http on a LAN address (the clipboard API only exists on HTTPS or localhost); it now falls back to selecting and copying the link.
 
 ### Changed

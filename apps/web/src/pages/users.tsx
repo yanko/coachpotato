@@ -5,7 +5,7 @@
 import { ROLE_DESCRIPTIONS, Role } from "@coachpotato/schema";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Link2, UserPlus, X } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { type Col, DataTable } from "@/components/data-table";
 import { LoadError, Loading } from "@/components/empty";
@@ -30,9 +30,21 @@ const onError = (e: Error) => toast.error(e.message);
 /** The one-time link, shown once. The token is in the fragment, so it never reaches a server log. */
 function LinkDialog({ link, onClose }: { link: LinkShown; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  /**
+   * The async clipboard API only exists in secure contexts (HTTPS or localhost); over plain http
+   * on a LAN address it's undefined. Fall back to selecting the text and the legacy copy command.
+   */
   async function copy() {
-    await navigator.clipboard.writeText(link.url);
-    setCopied(true);
+    if (window.isSecureContext && navigator.clipboard) {
+      await navigator.clipboard.writeText(link.url);
+      setCopied(true);
+      return;
+    }
+    input.current?.focus();
+    input.current?.select();
+    if (document.execCommand("copy")) setCopied(true);
+    else toast.info("The link is selected: copy it with Ctrl+C or ⌘C.");
   }
   return (
     <Dialog
@@ -48,6 +60,7 @@ function LinkDialog({ link, onClose }: { link: LinkShown; onClose: () => void })
     >
       <div className="flex gap-2">
         <Input
+          ref={input}
           readOnly
           value={link.url}
           aria-label="One-time link"

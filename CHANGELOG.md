@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Planned
+- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
+
+## [0.3.0] - 2026-12-16
+
 ### Added
 - Import delta summary (ING-10): the dry run says what an import will add ("Will add 27 hours (… kWh) …"), and the result what it added, changed and kept, with any new conflicts and the new end of the data. The same sentence goes in the import's audit row and the inbox `.log` file.
 - Dashboard "Data through": the last stored hour of the clamp and of the meter, and the last import, so a new export's effect is visible.
@@ -21,9 +26,6 @@ All notable changes to this project are documented here. The format is based on 
 - Import summaries show meter hours in Toronto time instead of a UTC timestamp.
 - The main navigation wraps to a second line instead of hiding items off the right edge.
 - The Dashboard overview's last hourly reading is now the selected sensor's last stored hour (it used to compare clamp and meter file ranges, whose time formats don't sort together).
-
-### Planned
-- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 
 ## [0.2.0] - 2026-12-16
 
@@ -76,7 +78,8 @@ First public version.
 - Unraid template (`unraid/coachpotato.xml`), `compose.prod.yaml` and `docs/DEPLOY-UNRAID.md`.
 - Release workflow: native multi-arch builds, an AVX2-free gate under QEMU `SandyBridge` with negative and positive controls (`scripts/ops6.mjs`), provenance attestation and SBOM.
 
-[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/yanko/coachpotato/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/yanko/coachpotato/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/yanko/coachpotato/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/yanko/coachpotato/releases/tag/v0.1.0

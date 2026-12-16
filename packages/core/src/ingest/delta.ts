@@ -149,6 +149,13 @@ const unit = (g: Granularity, x: number) => `${n(x)} ${UNIT[g][x === 1 ? 0 : 1]}
 const kwh = (x: number) =>
   `${x.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kWh`;
 
+/** Meter keys are UTC instants; show them as Toronto wall time like the device keys. */
+function showKey(key: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/.test(key)) return key;
+  const t = Temporal.Instant.from(key).toZonedDateTimeISO("America/Toronto");
+  return `${t.toPlainDate().toString()} ${String(t.hour).padStart(2, "0")}:${String(t.minute).padStart(2, "0")} (Toronto)`;
+}
+
 /** One plain-English sentence, e.g. "Added 27 hours (21.40 kWh); 8,367 already stored; …". */
 export function describeDelta(d: ImportDelta): string {
   const parts: string[] = [];
@@ -182,6 +189,6 @@ export function describeDelta(d: ImportDelta): string {
     );
   else if (!d.preview) parts.push("no new conflicts");
   if (d.rangeAfter && d.rangeAfter.end !== d.rangeBefore?.end)
-    parts.push(`data ${d.preview ? "will run" : "now runs"} through ${d.rangeAfter.end}`);
+    parts.push(`data ${d.preview ? "will run" : "now runs"} through ${showKey(d.rangeAfter.end)}`);
   return `${parts.join("; ")}.`;
 }

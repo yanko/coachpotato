@@ -29,6 +29,7 @@ export const GLOSSARY_GROUPS = [
   "Coach house",
   "Clock check",
   "Imports",
+  "Activity",
 ] as const;
 export type GlossaryGroup = (typeof GLOSSARY_GROUPS)[number];
 
@@ -363,6 +364,14 @@ export const GLOSSARY = {
     short:
       "The last hour stored for each source (the clamp on its device clock, the utility meter in Toronto time) and when the last file was imported.",
     long: "Each Efergy export holds about the last 350 days, so a newer export adds only the hours since the previous one; older hours it no longer contains stay stored. Coach-house figures need both sources, so they only move once the meter data reaches the new clamp hours.",
+  },
+  // ---- Activity ---------------------------------------------------------------------------
+  auditChain: {
+    group: "Activity",
+    term: "Audit chain",
+    short:
+      "Each audit entry includes a fingerprint (SHA-256) of the one before it. “Intact” means every entry was checked and none was changed, removed or reordered.",
+    long: "Deleting the newest entries can only be noticed against a fingerprint kept elsewhere: each backup records the latest one. The audit log is never rotated; logs (Activity → Logs) are.",
   },
 } as const satisfies Record<string, GlossaryEntry>;
 

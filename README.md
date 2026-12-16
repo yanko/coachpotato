@@ -20,6 +20,7 @@ It runs as one Docker container (built for Unraid, works anywhere Docker does) a
 - **Adjustments without losing data:** raw readings are never changed. Overrides (set, scale, exclude, real zero) are separate, reasoned, audited and reversible, with a raw → cleaned → adjusted → calibrated layer toggle on every chart.
 - **Exports and backups:** Excel workbook export, nightly and on-demand backups (zip), restore, rebuild from raw files, and a CLI for recovery.
 - **Users and admin:** first-run admin account, then more users by one-time invite link with admin, editor or viewer roles enforced by the API; disable (never delete), password-reset links, sessions with CSRF protection, login rate-limiting, and an audit log of every change. Light, dark and phone layouts.
+- **Activity:** a tamper-evident audit timeline in plain sentences, and live server and browser logs (rotated, with secrets redacted), linked by request ID. Admins only. Nothing leaves your server.
 
 | Coach house | Data health |
 |---|---|

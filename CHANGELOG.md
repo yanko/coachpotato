@@ -11,8 +11,14 @@ All notable changes to this project are documented here. The format is based on 
 - Browser logs (LOG-2): errors with stack, unhandled rejections, console errors and warnings, API calls (path, status, time, request ID), page changes, clicks on buttons, links and tabs (by name, never typed values), slow loads and API calls, and session starts, sent in batches to the server. Before sign-in they're accepted anonymously, at a lower rate.
 - Redaction (LOG-4): passwords, session and CSRF tokens, cookies, Authorization headers and invite/reset tokens never reach a log; a test sends secrets through every path.
 - Every response carries `X-Request-Id`, also recorded in audit rows, server log lines and browser network events.
+- **Activity** (admins): **Audit** is a day-by-day timeline with one plain sentence per entry. It has filters (user, category, outcome, dates, text), a detail panel (field-by-field changes, IP, role at the time, raw JSON), the chain-integrity badge and the CSV export (AUD-2). **Logs** shows server and browser logs live, with Pause/Resume, filters, a category legend and NDJSON export. A request ID shows every log line and audit row for that request (LOG-3).
+
+### Fixed
+- The Copy button for invite and reset links failed when the app was opened over plain http on a LAN address (the clipboard API only exists on HTTPS or localhost); it now falls back to selecting and copying the link.
 
 ### Changed
+- Import summaries show meter hours in Toronto time instead of a UTC timestamp.
+- The main navigation wraps to a second line instead of hiding items off the right edge.
 - The Dashboard overview's last hourly reading is now the selected sensor's last stored hour (it used to compare clamp and meter file ranges, whose time formats don't sort together).
 
 ### Planned

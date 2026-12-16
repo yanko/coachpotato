@@ -11,7 +11,16 @@ import { HOVER_DELAY_MS } from "../src/components/info-tip";
 import { GLOSSARY, TERMS } from "../src/lib/glossary";
 import { ADMIN } from "./fixtures";
 
-const PAGES = ["/", "/usage", "/costs", "/coach", "/health", "/imports", "/adjustments"];
+const PAGES = [
+  "/",
+  "/usage",
+  "/costs",
+  "/coach",
+  "/health",
+  "/imports",
+  "/adjustments",
+  "/activity/audit",
+];
 
 async function signIn(page: Page) {
   await page.goto("/login");

@@ -154,11 +154,13 @@ function LogRetentionSettings() {
           />
         </div>
         <Button
+          aria-label="Save log retention"
           disabled={d === null}
           onClick={() =>
-            void Promise.all([days.save(Number(cur.days)), mb.save(Number(cur.mb))]).then(() =>
-              setD(null),
-            )
+            void Promise.all([
+              Number(cur.days) !== days.value ? days.save(Number(cur.days)) : null,
+              Number(cur.mb) !== mb.value ? mb.save(Number(cur.mb)) : null,
+            ]).then(() => setD(null))
           }
         >
           Save

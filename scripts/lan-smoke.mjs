@@ -71,6 +71,8 @@ try {
   const page = await browser.newPage();
   const failed = [];
   const assets = [];
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
   page.on("requestfailed", (r) => failed.push(`${r.url()} (${r.failure()?.errorText})`));
   page.on("response", (r) => {
     if (/\.(js|css)(\?|$)/.test(r.url())) assets.push({ url: r.url(), status: r.status() });
@@ -96,6 +98,13 @@ try {
     assets.map((a) => `${a.status} ${a.url}`).join(", ") || "no JS/CSS requests",
   );
   check("no failed requests", failed.length === 0, failed.join("; "));
+  // Plain http on a LAN address is not a secure context: APIs such as crypto.randomUUID are
+  // missing there, and a call at start-up leaves a blank page.
+  check(
+    "no script errors (plain http is not a secure context)",
+    errors.length === 0,
+    errors.join("; "),
+  );
 
   // Swagger UI ships its own CSP (also without upgrade-insecure-requests).
   const docsFailed = failed.length;

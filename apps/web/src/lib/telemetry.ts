@@ -4,7 +4,8 @@
  * query values or URL fragments (invite and reset tokens live there). The server redacts again
  * (LOG-4) and tags each event with the signed-in user from the session cookie.
  *
- * Events are batched: sent every 5 s or at 20 events, and with sendBeacon when the page is hidden.
+ * Events are batched: sent every 5 s or at 20 events (errors at once), and with sendBeacon when
+ * the page is hidden.
  * At most 100 events a minute per page; the rest are counted and reported once.
  */
 import type { ClientLogCategory, ClientLogEvent, LogLevel } from "@coachpotato/schema";
@@ -15,7 +16,13 @@ export const PER_MINUTE = 100;
 export const SLOW_MS = 2_000;
 const ENDPOINT = "/api/logs/client";
 
-const sessionId = crypto.randomUUID();
+/**
+ * Random per-page-load ID. Not crypto.randomUUID(): browsers only offer it in secure contexts
+ * (HTTPS or localhost), and the app is usually opened over plain http on a LAN address.
+ */
+const sessionId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+  b.toString(16).padStart(2, "0"),
+).join("");
 let queue: ClientLogEvent[] = [];
 let windowStart = Date.now();
 let inWindow = 0;
@@ -74,7 +81,8 @@ export function track(
     ...(extra.requestId ? { requestId: extra.requestId } : {}),
     ...(extra.data ? { data: extra.data } : {}),
   });
-  if (queue.length >= BATCH_SIZE) void flush();
+  // Errors go out at once (a crash may follow); the rest waits for the batch.
+  if (queue.length >= BATCH_SIZE || level === "error") void flush();
   else if (!timer) timer = setTimeout(() => void flush(), FLUSH_MS);
 }
 

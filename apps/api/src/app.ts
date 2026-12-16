@@ -8,7 +8,12 @@ import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
 import swagger from "@fastify/swagger";
 import swaggerUi from "@fastify/swagger-ui";
-import Fastify, { type FastifyReply, type FastifyRequest, type RouteOptions } from "fastify";
+import Fastify, {
+  type FastifyReply,
+  type FastifyRequest,
+  LogController,
+  type RouteOptions,
+} from "fastify";
 import {
   jsonSchemaTransform,
   serializerCompiler,
@@ -232,7 +237,7 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
             },
           },
     // One line per request, written by the onResponse hook below (query values removed).
-    disableRequestLogging: true,
+    logController: new LogController({ disableRequestLogging: true }),
     trustProxy: trustProxyOption(config.trustProxy),
     // Never trust a client-supplied request ID: it ends up in the audit log.
     requestIdHeader: false,

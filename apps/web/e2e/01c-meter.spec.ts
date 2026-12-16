@@ -35,6 +35,22 @@ test("Green Button import → actual bills → clock check → account costs", a
     "for the whole Hydro One account",
   );
 
+  // The synthetic meter data ends Apr 30, 2026: over 35 days ago, so the dashboard reminds.
+  const stale = page.getByTestId("stale-meter-banner");
+  await expect(stale).toContainText(
+    "Hydro One meter data ends Apr 30, 2026 — download a new Green Button file (up to 24 months) and drop it into the inbox.",
+  );
+  await stale.getByRole("button", { name: "Dismiss until new meter data" }).click();
+  await expect(stale).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("actual-bills")).toBeVisible();
+  await expect(stale).toHaveCount(0); // dismissed for this data date
+  await page.evaluate(() =>
+    localStorage.setItem("coachpotato-stale-meter-dismissed", "2026-01-01T00:00:00Z"),
+  );
+  await page.reload();
+  await expect(stale).toBeVisible(); // a dismissal for another data date doesn't count
+
   await page.goto("/health");
   const check = page.getByTestId("meter-check");
   await expect(check).toContainText("Clock check against the meter");
@@ -65,8 +81,13 @@ test("Green Button import → actual bills → clock check → account costs", a
   await expect(statement).toContainText("Jan 2026");
   await expect(page.getByTestId("coach-kpis")).toContainText("52.7%"); // kWh share of the meter
   await expect(statement).toContainText("Total");
+  // At 1360 px with the sidebar open the whole statement fits, totals column included.
+  const fits = () =>
+    statement.evaluate((t) => t.scrollWidth <= (t.parentElement?.clientWidth ?? 0) + 1);
+  expect(await fits()).toBe(true);
   await page.getByRole("radio", { name: "Bill period" }).click();
   await expect(statement).toContainText("Bill period");
+  expect(await fits()).toBe(true);
   await expect(page.getByLabel("Coach house pays")).toHaveValue("not_included");
   await page.goto("/settings?tab=sensors");
   await expect(page.getByTestId("calibration-hidden")).toBeVisible();

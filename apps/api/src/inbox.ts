@@ -40,6 +40,8 @@ export interface InboxOutcome {
 }
 
 const ACCEPTED = /\.(csv|xlsx|xml)$/i;
+/** Downloads in progress (Chrome/Edge, Firefox, Safari, generic): left alone until renamed. */
+const IN_PROGRESS = /\.(crdownload|part|partial|download|tmp)$/i;
 const SUBDIRS = ["processed", "failed"] as const;
 
 /**
@@ -124,7 +126,7 @@ export class InboxWatcher {
     const stamp = now.toISOString().replace(/[:.]/g, "-");
     const present = new Set<string>();
     for (const ent of readdirSync(this.o.inboxDir, { withFileTypes: true })) {
-      if (!ent.isFile() || ent.name.startsWith(".")) continue;
+      if (!ent.isFile() || ent.name.startsWith(".") || IN_PROGRESS.test(ent.name)) continue;
       const path = join(this.o.inboxDir, ent.name);
       present.add(ent.name);
       const st = statSync(path);

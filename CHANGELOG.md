@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- Dashboard reminder when the Hydro One meter data is more than 35 days old, to download a new Green Button file (up to 24 months) into the inbox. Dismissing it hides it until the meter data moves to a new date.
+- Deploy guide: mapping the `coachpotato-inbox` share on a Mac and on Windows, and saving browser downloads straight into it.
+
+### Fixed
+- Coach house statement fits a 1360 px window with the sidebar open; each period's $ and % sit under its kWh.
+- The inbox leaves browser downloads in progress (`.crdownload`, `.part`, `.download`, `.tmp`) alone instead of moving them to `failed/`.
+
 ### Planned
 - Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 

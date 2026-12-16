@@ -83,6 +83,10 @@ export const fmtToronto = (iso: string) =>
     timeStyle: "short",
   });
 
+/** A UTC instant as a Toronto date, e.g. "Apr 30, 2026". */
+export const fmtTorontoDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Toronto", dateStyle: "medium" });
+
 /** A timestamp as local date and time, e.g. "Dec 15, 2026, 3:04 p.m.". */
 export const fmtWhen = (iso: string) =>
   new Date(iso).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" });

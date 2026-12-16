@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import { type Access, roleAtLeast } from "@coachpotato/schema";
 import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
@@ -18,6 +19,8 @@ import { type Actor, type AuditEntry, writeAudit } from "./audit.ts";
 import { CSRF_HEADER, lookupSession, SESSION_COOKIE, type SessionUser } from "./auth/sessions.ts";
 import type { Config } from "./config.ts";
 import type { Db, DbHandle } from "./db/index.ts";
+import { cleanUrl } from "./logs/redact.ts";
+import { type LogEntry, LogStore } from "./logs/store.ts";
 import type { OpsContext } from "./ops/index.ts";
 import { adjustRoutes } from "./routes/adjust.ts";
 import { analyticsRoutes } from "./routes/analytics.ts";
@@ -30,10 +33,12 @@ import { dataRoutes } from "./routes/data.ts";
 import { exportRoutes } from "./routes/export.ts";
 import { importRoutes } from "./routes/imports.ts";
 import { inboxRoutes } from "./routes/inbox.ts";
+import { logRoutes } from "./routes/logs.ts";
 import { maintenanceRoutes } from "./routes/maintenance.ts";
 import { meterRoutes } from "./routes/meter.ts";
 import { settingsRoutes } from "./routes/settings.ts";
 import { userRoutes } from "./routes/users.ts";
+import { getSetting } from "./settings.ts";
 
 import { APP_VERSION } from "./version.ts";
 
@@ -51,11 +56,22 @@ declare module "fastify" {
   interface FastifyContextConfig {
     /** Who may call this route (AUTH-3). Every route declares one; see `ACCESS` in app.ts. */
     access?: Access;
+    /**
+     * `false` for a mutating route that changes no data and writes no audit row (only the
+     * browser log ingest, LOG-2). The audit test lists every such route.
+     */
+    audit?: false;
+    /**
+     * `false` skips the CSRF token check (the Origin check still applies). Only for the browser
+     * log ingest, which `sendBeacon` posts without custom headers; it changes no data.
+     */
+    csrf?: false;
   }
   interface FastifyInstance {
     db: Db;
     config: Config;
     ops: OpsContext;
+    logs: LogStore;
   }
 }
 
@@ -148,10 +164,53 @@ export interface BuildOptions {
   onRoute?: (r: RouteOptions) => void;
   /** Token the CLI presents on /api/control/* (main.ts writes it to CONFIG_DIR/control.json). */
   controlToken?: string;
+  /** Copy server log lines to stdout (default true; tests turn it off). */
+  logEcho?: boolean;
+}
+
+/** Requests kept off the Logs page (they still reach stdout): the log routes and health checks. */
+const QUIET_ROUTE = (url: string | undefined) =>
+  !!url && (url.startsWith("/api/logs") || url === "/api/health");
+
+const PINO_LEVEL = (n: number) =>
+  n >= 50 ? "error" : n >= 40 ? "warn" : n >= 30 ? "info" : "debug";
+
+/** A pino line (stdout) as a log entry: errors, inbox imports and other system messages. */
+function pinoToEntry(line: string): Omit<LogEntry, "id" | "ts"> | null {
+  let o: Record<string, unknown>;
+  try {
+    o = JSON.parse(line) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const msg = String(o.msg ?? "");
+  if (msg === "request completed" || msg === "incoming request") return null; // stored by onResponse
+  const level = PINO_LEVEL(Number(o.level ?? 30));
+  const { level: _l, time: _t, pid: _p, hostname: _h, msg: _m, reqId, ...data } = o;
+  const err = data.err as { message?: string } | undefined;
+  return {
+    source: "server",
+    category: level === "error" ? "error" : /inbox|import/i.test(msg) ? "import" : "system",
+    level,
+    summary: msg || err?.message || "(no message)",
+    requestId: typeof reqId === "string" ? reqId : null,
+    ...(Object.keys(data).length ? { data } : {}),
+  };
 }
 
 export async function buildApp(handle: DbHandle, config: Config, opts: BuildOptions = {}) {
   const db = handle.db;
+  // LOG-1: files in CONFIG_DIR/logs, retention from settings (read each time, so edits apply).
+  const logs = new LogStore({
+    dir: join(config.configDir, "logs"),
+    limits: () => ({
+      retentionDays: getSetting(db, "logs.retentionDays"),
+      maxBytes: getSetting(db, "logs.maxMb") * 1024 * 1024,
+    }),
+    onWriteError: (e) =>
+      console.warn(`coachpotato: can't write log files (${e.message}); logs stay in memory`),
+  });
+  const echo = opts.logEcho ?? true;
   const app = Fastify({
     logger:
       config.logLevel === "silent"
@@ -163,7 +222,17 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
               "req.headers.authorization",
               `req.headers["${CSRF_HEADER}"]`,
             ],
+            // stdout as before (Unraid's docker logs), and every line into the log store.
+            stream: {
+              write(line: string) {
+                if (echo) process.stdout.write(line);
+                const e = pinoToEntry(line);
+                if (e) logs.append(e);
+              },
+            },
           },
+    // One line per request, written by the onResponse hook below (query values removed).
+    disableRequestLogging: true,
     trustProxy: trustProxyOption(config.trustProxy),
     // Never trust a client-supplied request ID: it ends up in the audit log.
     requestIdHeader: false,
@@ -174,6 +243,7 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
   app.decorate("db", db);
   app.decorate("config", config);
   app.decorate("ops", { handle, configDir: config.configDir, backupCopyDir: config.backupCopyDir });
+  app.decorate("logs", logs);
   app.decorateRequest("user", null);
   app.decorateRequest("auditWritten", false);
   app.setValidatorCompiler(validatorCompiler);
@@ -209,7 +279,11 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
         return reply.code(403).send({ error: "Cross-origin request refused" });
       }
     }
-    if (req.user && req.headers[CSRF_HEADER] !== req.user.csrfToken) {
+    if (
+      req.user &&
+      req.routeOptions.config?.csrf !== false &&
+      req.headers[CSRF_HEADER] !== req.user.csrfToken
+    ) {
       return reply.code(403).send({ error: "Missing or invalid CSRF token" });
     }
   });
@@ -220,7 +294,7 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
   // before reaching a handler (401/403/404/429) or the handler forgot to write one.
   app.addHook("onSend", async (req, reply, payload) => {
     void reply.header("x-request-id", req.id);
-    if (MUTATING.has(req.method) && !req.auditWritten) {
+    if (MUTATING.has(req.method) && !req.auditWritten && req.routeOptions.config?.audit !== false) {
       const ok = reply.statusCode < 400;
       writeAudit(db, {
         actor: actorOf(req),
@@ -235,6 +309,28 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
       if (ok) req.log.warn({ url: req.url }, "mutating route without an explicit audit row");
     }
     return payload;
+  });
+
+  // LOG-1: one line per request, to stdout and the log store (with the user, for the Logs page).
+  app.addHook("onResponse", async (req, reply) => {
+    const ms = Math.round(reply.elapsedTime);
+    const status = reply.statusCode;
+    const path = cleanUrl(req.url);
+    req.log.info(
+      { req: { method: req.method, url: path }, res: { statusCode: status }, responseTime: ms },
+      "request completed",
+    );
+    if (QUIET_ROUTE(req.routeOptions.url)) return;
+    logs.append({
+      source: "server",
+      category: "http",
+      level: status >= 500 ? "error" : status >= 400 ? "warn" : "info",
+      summary: `${req.method} ${path} → ${status} in ${ms} ms`,
+      user: req.user?.username ?? null,
+      role: req.user?.role ?? null,
+      requestId: req.id,
+      data: { method: req.method, route: req.routeOptions.url ?? null, status, ms, ip: req.ip },
+    });
   });
 
   app.get("/api/health", { ...ACCESS.public }, async () => ({ ok: true, version: APP_VERSION }));
@@ -253,6 +349,7 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
   await app.register(meterRoutes);
   await app.register(coachRoutes);
   await app.register(userRoutes);
+  await app.register(logRoutes);
   await app.register(controlRoutes(opts.controlToken));
 
   // Production: the built web app on the same port, with SPA fallback for client routes.

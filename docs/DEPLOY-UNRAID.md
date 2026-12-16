@@ -97,6 +97,8 @@ Create or edit the container as in section 1.3 with *Repository* set to exactly 
 
 ## 5. Why a second backup copy on another share
 
+Logs (v0.3.0): the container log still shows every server line. The app also keeps its own logs, server and browser, in `/config/logs` (one file per day, at most 14 days or 50 MB by default; Settings → Backups & maintenance → Log retention), shown on **Activity → Logs** for admins. They hold no passwords or tokens. Backups don't include them.
+
 Backups are written to `/config/backups`, which lives in `appdata`, on the same device as the database. That protects against mistakes (a bad import, an update you want to undo) but not against losing that device: if the pool or disk holding `appdata` fails or is corrupted, the database **and** its backups go together. And if the array has no parity, or `appdata` sits on a single-device pool, nothing else protects it.
 
 Map **Backup copy** to a share whose files live on a different device: the array when `appdata` is on a cache pool, another pool, or a NAS mounted with Unassigned Devices. Every backup (nightly, manual, before an update, before a restore) is then also written there. The app checks that the folder is writable on start and warns in the log if it isn't; a backup fails visibly rather than silently skipping the copy.

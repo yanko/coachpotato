@@ -168,6 +168,9 @@ export const SETTINGS = {
   "backup.nightly": z.boolean(),
   "backup.hour": z.int().min(0).max(23),
   "backup.keep": z.int().min(1).max(365),
+  /** LOG-1: log files are kept this many days, or until they total `logs.maxMb`. */
+  "logs.retentionDays": z.int().min(1).max(365),
+  "logs.maxMb": z.int().min(5).max(2000),
 } as const;
 export type SettingKey = keyof typeof SETTINGS;
 export type SettingValue<K extends SettingKey> = z.infer<(typeof SETTINGS)[K]>;
@@ -226,7 +229,52 @@ export const ROLE_DESCRIPTIONS: Record<Role, string> = {
   admin: "Everything: users, backups, restore, factory reset and the audit log.",
 };
 
-/** The minimum role that may change a setting. Backup settings are admin-only, like backups. */
+/** The minimum role that may change a setting. Backup and log settings are admin-only. */
 export function settingMinRole(key: string): Role {
-  return key.startsWith("backup.") ? "admin" : "editor";
+  return key.startsWith("backup.") || key.startsWith("logs.") ? "admin" : "editor";
 }
+
+/**
+ * LOG-1..3 log entries (disposable, rotated; separate from the permanent audit log).
+ * Server categories: http (one line per request), import, system, error.
+ * Client categories (LOG-2): error, unhandled_rejection, console, network, navigation,
+ * interaction, performance, app.
+ */
+export const LOG_SOURCES = ["server", "client"] as const;
+export type LogSource = (typeof LOG_SOURCES)[number];
+export const SERVER_LOG_CATEGORIES = ["http", "import", "system", "error"] as const;
+export const CLIENT_LOG_CATEGORIES = [
+  "error",
+  "unhandled_rejection",
+  "console",
+  "network",
+  "navigation",
+  "interaction",
+  "performance",
+  "app",
+] as const;
+export type ClientLogCategory = (typeof CLIENT_LOG_CATEGORIES)[number];
+export const LOG_CATEGORIES = [
+  ...new Set([...SERVER_LOG_CATEGORIES, ...CLIENT_LOG_CATEGORIES]),
+] as LogCategory[];
+export type LogCategory =
+  (typeof SERVER_LOG_CATEGORIES)[number] | (typeof CLIENT_LOG_CATEGORIES)[number];
+export const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
+/** One event from the browser (LOG-2). The server adds the user, role and time it arrived. */
+export const ClientLogEvent = z.object({
+  ts: z.iso.datetime(),
+  category: z.enum(CLIENT_LOG_CATEGORIES),
+  level: z.enum(LOG_LEVELS),
+  summary: z.string().min(1).max(500),
+  page: z.string().max(300).optional(),
+  requestId: z.uuid().optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
+});
+export type ClientLogEvent = z.infer<typeof ClientLogEvent>;
+export const ClientLogBatch = z.object({
+  sessionId: z.string().max(64),
+  events: z.array(ClientLogEvent).min(1).max(50),
+});
+export type ClientLogBatch = z.infer<typeof ClientLogBatch>;

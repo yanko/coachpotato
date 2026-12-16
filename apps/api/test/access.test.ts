@@ -16,7 +16,7 @@ import { makeApp, PASSWORD, type Session, setupAdmin } from "./helpers.ts";
 // in parallel on a shared runner, so this file allows longer than Vitest's 5 s default.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
-type Sample = { url: string; payload?: unknown; fresh?: boolean };
+type Sample = { url: string; payload?: unknown; fresh?: boolean; noCsrf?: boolean };
 
 /**
  * Expected access, and a request that reaches the handler without lasting damage when allowed:
@@ -51,6 +51,18 @@ const EXPECTED: Record<string, { access: Access; sample: Sample }> = {
   "POST /api/auth/reset": {
     access: "public",
     sample: { url: "/api/auth/reset", payload: { token: BAD_TOKEN, password: PASSWORD } },
+  },
+  // LOG-2: browser logs, including before sign-in. No CSRF token (sendBeacon can't send one).
+  "POST /api/logs/client": {
+    access: "public",
+    sample: {
+      url: "/api/logs/client",
+      noCsrf: true,
+      payload: {
+        sessionId: "matrix",
+        events: [{ ts: "2026-12-16T12:00:00Z", category: "app", level: "info", summary: "ping" }],
+      },
+    },
   },
   "POST /api/control/:command": {
     access: "control",
@@ -154,6 +166,15 @@ const EXPECTED: Record<string, { access: Access; sample: Sample }> = {
   "POST /api/invites/:id/revoke": {
     access: "admin",
     sample: { url: "/api/invites/999999/revoke" },
+  },
+  // LOG-3 (admin). The stream gets an invalid filter, so an allowed caller sees a 400 instead of
+  // an endless response.
+  "GET /api/logs": { access: "admin", sample: { url: "/api/logs" } },
+  "GET /api/logs/export": { access: "admin", sample: { url: "/api/logs/export" } },
+  "GET /api/logs/stream": { access: "admin", sample: { url: "/api/logs/stream?requestId=x" } },
+  "GET /api/logs/request/:id": {
+    access: "admin",
+    sample: { url: "/api/logs/request/00000000-0000-4000-8000-000000000000" },
   },
 };
 
@@ -291,9 +312,9 @@ describe("AUTH-3 role × route matrix", () => {
     return null;
   };
 
-  function expected(caller: Caller, access: Access, method: string) {
+  function expected(caller: Caller, access: Access, method: string, noCsrf = false) {
     // CSRF is checked first, for every mutating request that carries a session.
-    if (caller === "no-csrf" && method !== "GET") return "csrf";
+    if (caller === "no-csrf" && method !== "GET" && !noCsrf) return "csrf";
     if (access === "control") return "control"; // no caller here has the CLI token
     if (access === "public") return null;
     const role = ROLE_OF[caller];
@@ -316,7 +337,7 @@ describe("AUTH-3 role × route matrix", () => {
           ...(sample.payload !== undefined ? { payload: sample.payload as object } : {}),
         });
         const got = refusal(res);
-        const want = expected(caller, access, method);
+        const want = expected(caller, access, method, sample.noCsrf);
         if (got !== want || res.statusCode >= 500) {
           results.push(
             `${caller} ${key}: want ${want ?? "allowed"}, got ${res.statusCode} ${res.body.slice(0, 120)}`,

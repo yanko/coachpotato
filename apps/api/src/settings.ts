@@ -42,6 +42,8 @@ export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValue<K> } = {
   "backup.nightly": true,
   "backup.hour": 3,
   "backup.keep": 7,
+  "logs.retentionDays": 14,
+  "logs.maxMb": 50,
 };
 
 export function getSetting<K extends SettingKey>(db: Db, key: K): SettingValue<K> {

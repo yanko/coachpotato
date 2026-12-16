@@ -115,6 +115,59 @@ function NightlySettings() {
   );
 }
 
+/** LOG-1 retention: files older than N days go, then the oldest until the total fits. */
+function LogRetentionSettings() {
+  const days = useSetting("logs.retentionDays");
+  const mb = useSetting("logs.maxMb");
+  const [d, setD] = useState<{ days: string; mb: string } | null>(null);
+  if (days.value === undefined || mb.value === undefined) return <Loading />;
+  const cur = d ?? { days: String(days.value), mb: String(mb.value) };
+  return (
+    <SettingCard
+      title="Log retention"
+      description="Server and browser logs (Activity → Logs) are kept in /config/logs, whichever limit comes first. The audit log is permanent and isn't affected."
+      isDefault={days.isDefault && mb.isDefault}
+    >
+      <div className="flex flex-wrap items-end gap-3">
+        <div className={field}>
+          <Label htmlFor="log-days">Keep (days)</Label>
+          <Input
+            id="log-days"
+            type="number"
+            min={1}
+            max={365}
+            className="w-24"
+            value={cur.days}
+            onChange={(e) => setD({ ...cur, days: e.target.value })}
+          />
+        </div>
+        <div className={field}>
+          <Label htmlFor="log-mb">At most (MB)</Label>
+          <Input
+            id="log-mb"
+            type="number"
+            min={5}
+            max={2000}
+            className="w-28"
+            value={cur.mb}
+            onChange={(e) => setD({ ...cur, mb: e.target.value })}
+          />
+        </div>
+        <Button
+          disabled={d === null}
+          onClick={() =>
+            void Promise.all([days.save(Number(cur.days)), mb.save(Number(cur.mb))]).then(() =>
+              setD(null),
+            )
+          }
+        >
+          Save
+        </Button>
+      </div>
+    </SettingCard>
+  );
+}
+
 export function MaintenanceSettings() {
   const m = useQuery(q.maintenance());
   const navigate = useNavigate();
@@ -373,6 +426,7 @@ export function MaintenanceSettings() {
       </SettingCard>
 
       <NightlySettings />
+      <LogRetentionSettings />
 
       <SettingCard
         title="Audit log"

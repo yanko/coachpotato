@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format is based on 
 ### Added
 - Import delta summary (ING-10): the dry run says what an import will add ("Will add 27 hours (… kWh) …"), and the result what it added, changed and kept, with any new conflicts and the new end of the data. The same sentence goes in the import's audit row and the inbox `.log` file.
 - Dashboard "Data through": the last stored hour of the clamp and of the meter, and the last import, so a new export's effect is visible.
+- Server logs (LOG-1): besides the container log, NDJSON files in `/config/logs`, rotated daily and by size, kept 14 days or 50 MB by default (Settings → Backups & maintenance → Log retention, audited). One line per request with the user, status and time; query values are never written.
+- Browser logs (LOG-2): errors with stack, unhandled rejections, console errors and warnings, API calls (path, status, time, request ID), page changes, clicks on buttons, links and tabs (by name, never typed values), slow loads and API calls, and session starts, sent in batches to the server. Before sign-in they're accepted anonymously, at a lower rate.
+- Redaction (LOG-4): passwords, session and CSRF tokens, cookies, Authorization headers and invite/reset tokens never reach a log; a test sends secrets through every path.
+- Every response carries `X-Request-Id`, also recorded in audit rows, server log lines and browser network events.
 
 ### Changed
 - The Dashboard overview's last hourly reading is now the selected sensor's last stored hour (it used to compare clamp and meter file ranges, whose time formats don't sort together).

@@ -65,6 +65,8 @@ export const settingsRoutes: FastifyPluginAsyncZod = async (app) => {
       }
       try {
         const value = putSetting(db, req.params.key, req.body.value ?? null, auditContext(req));
+        // New log limits apply at once (LOG-1).
+        if (req.params.key.startsWith("logs.")) app.logs.prune();
         return { key: req.params.key, value, isDefault: req.body.value === null };
       } catch (e) {
         if (!(e instanceof ZodError)) throw e;

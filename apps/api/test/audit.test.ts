@@ -202,7 +202,16 @@ describe("AUD-1 every mutating endpoint is audited", () => {
         .filter((m) => ["POST", "PUT", "PATCH", "DELETE"].includes(m))
         .map((m) => `${m} ${r.url}`),
     );
-    expect(mutating.sort()).toEqual(Object.keys(SAMPLES).sort());
+    // Routes that change no data and write no audit row, each with its reason.
+    const NOT_AUDITED: Record<string, string> = {
+      "POST /api/logs/client": "browser log ingest: disposable logs, not a data change (LOG-2)",
+    };
+    for (const key of Object.keys(NOT_AUDITED)) {
+      const [m, url] = key.split(" ");
+      const r = routes.find((x) => x.url === url && [x.method].flat().includes(m as string));
+      expect(r?.config?.audit, key).toBe(false);
+    }
+    expect(mutating.filter((k) => !(k in NOT_AUDITED)).sort()).toEqual(Object.keys(SAMPLES).sort());
 
     const admin = await setupAdmin(app);
     const mp = multipart([{ name: "HH.CSV", bytes: fixture("HH.CSV") }]);
@@ -215,7 +224,7 @@ describe("AUD-1 every mutating endpoint is audited", () => {
     const sensorId = (db.$client.prepare("SELECT id FROM sensors").get() as { id: number }).id;
 
     let session: Awaited<ReturnType<typeof setupAdmin>> | undefined;
-    for (const key of mutating) {
+    for (const key of mutating.filter((k) => !k.includes("/api/logs/client"))) {
       const method = key.split(" ")[0] as "POST" | "PATCH";
       const sample = SAMPLES[key]?.({ sensorId });
       if (!sample) throw new Error(`no sample for ${key}`);

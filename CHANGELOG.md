@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Planned
+- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
+
+## [0.4.0] - 2026-12-16
+
 ### Changed
 - UI refresh in the shadcn/ui dashboard style. No feature, API or data changes.
   - Collapsible left sidebar in groups (Overview, Data, Activity, Settings): icons when collapsed (Ctrl/⌘ B), a sheet on phones; role-based hiding unchanged.
@@ -19,9 +24,6 @@ All notable changes to this project are documented here. The format is based on 
 - Browser click logs name a control once ("Activity", not "ActivityActivity") and an audit row as "Audit entry #N" instead of its whole text.
 - Audit wording: a password reset from the command line names the account once ("The command line reset the password of “…”."), and a sensor clock change names the sensor.
 - The Audit page's user filter lists accounts and system actors only, not names typed at a failed sign-in.
-
-### Planned
-- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 
 ## [0.3.0] - 2026-12-16
 
@@ -94,7 +96,8 @@ First public version.
 - Unraid template (`unraid/coachpotato.xml`), `compose.prod.yaml` and `docs/DEPLOY-UNRAID.md`.
 - Release workflow: native multi-arch builds, an AVX2-free gate under QEMU `SandyBridge` with negative and positive controls (`scripts/ops6.mjs`), provenance attestation and SBOM.
 
-[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/yanko/coachpotato/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/yanko/coachpotato/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/yanko/coachpotato/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/yanko/coachpotato/compare/v0.1.0...v0.1.1

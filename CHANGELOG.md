@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format is based on 
 - Multiple users with roles (SPEC AUTH-3): **admin** (everything), **editor** (imports, overrides, settings, rebuild; no users or backups) and **viewer** (read-only, exports included). The API enforces every role on every route; the UI only hides what a role can't use.
 - Users page: one-time invite links (7 days) and password-reset links (24 h) for an admin to copy, change roles, disable/enable (never delete). Disabling ends the user's sessions; the last active admin can't be disabled or demoted. Only token hashes are stored, tokens live in the URL fragment, nothing is emailed, and the public link endpoints are rate-limited like login. Every action is audited.
 - Your account page: role and password change, for every role.
+- An ⓘ next to every metric (tiles, charts, health figures, plans, the coach-house statement, clock check, import results): its explanation opens after a short hover, on keyboard focus, or with a tap. All the text lives in one glossary file, also shown on a new Glossary page. Tests check that every ⓘ resolves to an entry and that the glossary names no tariff numbers.
 - Database migration `0004_auth3_invites_resets` (new tables only; a backup is written before it runs).
 
 ### Fixed

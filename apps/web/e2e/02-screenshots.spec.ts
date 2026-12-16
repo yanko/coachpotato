@@ -23,6 +23,7 @@ const PAGES = [
   ["coach", "/coach"],
   ["users", "/users"],
   ["account", "/account"],
+  ["glossary", "/glossary"],
 ] as const;
 
 async function signIn(page: Page) {

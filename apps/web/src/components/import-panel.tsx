@@ -5,6 +5,7 @@
 import { CheckCircle2, FileWarning, Loader2, Upload, XCircle } from "lucide-react";
 import { type DragEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { InfoTip } from "@/components/info-tip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -166,12 +167,24 @@ export function ImportPanel({ onCommitted }: { onCommitted?: (results: ImportRes
                   <TableHead>Sensor</TableHead>
                   <TableHead>Range (device time)</TableHead>
                   <TableHead className="text-right">Rows</TableHead>
-                  <TableHead className="text-right">New</TableHead>
-                  <TableHead className="text-right">Identical</TableHead>
-                  <TableHead className="text-right">Conflicting</TableHead>
-                  <TableHead className="text-right">Duplicates</TableHead>
-                  <TableHead className="text-right">Dropout h</TableHead>
-                  <TableHead className="text-right">Gap h</TableHead>
+                  <TableHead className="text-right">
+                    New <InfoTip term="importNew" />
+                  </TableHead>
+                  <TableHead className="text-right">
+                    Identical <InfoTip term="importIdentical" />
+                  </TableHead>
+                  <TableHead className="text-right">
+                    Conflicting <InfoTip term="importConflicting" />
+                  </TableHead>
+                  <TableHead className="text-right">
+                    Duplicates <InfoTip term="duplicate" />
+                  </TableHead>
+                  <TableHead className="text-right">
+                    Dropout h <InfoTip term="dropout" />
+                  </TableHead>
+                  <TableHead className="text-right">
+                    Gap h <InfoTip term="gap" />
+                  </TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>

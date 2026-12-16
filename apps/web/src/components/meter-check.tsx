@@ -5,6 +5,7 @@
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
@@ -33,7 +34,9 @@ export function MeterCheckCard({ sensorId }: { sensorId: number }) {
     <div className="mt-4 grid gap-4 lg:grid-cols-2" data-testid="meter-check">
       <Card>
         <CardHeader className="flex-col">
-          <CardTitle>Clock check against the meter</CardTitle>
+          <CardTitle className="flex items-center gap-1">
+            Clock check against the meter <InfoTip term="clockCheck" />
+          </CardTitle>
           <CardDescription>
             Correlates the clamp with the utility meter's hours at each candidate clock. The meter
             can measure more than the clamp (a shared meter): only the timing has to agree.
@@ -75,8 +78,12 @@ export function MeterCheckCard({ sensorId }: { sensorId: number }) {
             <thead>
               <tr className="text-muted-foreground text-left">
                 <th className="py-1 font-normal">Clock</th>
-                <th className="py-1 text-right font-normal">r</th>
-                <th className="py-1 text-right font-normal">Hours</th>
+                <th className="py-1 text-right font-normal">
+                  r <InfoTip term="correlationR" />
+                </th>
+                <th className="py-1 text-right font-normal">
+                  Hours <InfoTip term="overlapHours" />
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -94,7 +101,9 @@ export function MeterCheckCard({ sensorId }: { sensorId: number }) {
       {estimated?.hours ? (
         <Card data-testid="meter-estimated">
           <CardHeader className="flex-col">
-            <CardTitle>Meter estimated hours: likely outages</CardTitle>
+            <CardTitle className="flex items-center gap-1">
+              Meter estimated hours: likely outages <InfoTip term="meterEstimatedHours" />
+            </CardTitle>
             <CardDescription>
               {estimated.hours} hour(s) the utility marked as estimated
               {estimated.clampMissing

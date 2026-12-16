@@ -90,6 +90,7 @@ export function ActualBills({ bills }: { bills: Bill[] }) {
       <div className="grid gap-4 sm:grid-cols-3">
         <Kpi
           label={`Actual bills, last ${last.length} periods`}
+          term="actualBills"
           value={fmtCad(total)}
           sub={
             first && end
@@ -97,9 +98,15 @@ export function ActualBills({ bills }: { bills: Bill[] }) {
               : ""
           }
         />
-        <Kpi label="Billed use" value={`${fmtNum2(kwh)} kWh`} sub="Whole account (utility meter)" />
+        <Kpi
+          label="Billed use"
+          term="billedUse"
+          value={`${fmtNum2(kwh)} kWh`}
+          sub="Whole account (utility meter)"
+        />
         <Kpi
           label="All-in price"
+          term="allInPrice"
           value={kwh ? `${fmtNum2((total / kwh) * 100)} ¢/kWh` : "—"}
           sub={
             equal
@@ -110,6 +117,7 @@ export function ActualBills({ bills }: { bills: Bill[] }) {
       </div>
       <ChartCard
         title="Bill breakdown"
+        term="billBreakdown"
         unit="$ per billing period"
         description="From the utility's Green Button bill summaries. Energy by period, delivery, regulatory and HST stack up; the rebate sits below zero."
         rows={last}

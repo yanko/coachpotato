@@ -6,15 +6,23 @@ import { PLAN_NAMES, PlanMonthsChart, TouSplitChart } from "@/components/charts/
 import { useChartTheme } from "@/components/charts/EChart";
 import { LoadError, Loading, NoData } from "@/components/empty";
 import { ExportButton } from "@/components/export-dialog";
+import { InfoTip } from "@/components/info-tip";
 import { PageHeader } from "@/components/layout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Segmented } from "@/components/ui/toggle-group";
 import { fmtCents, fmtMonth, fmtMonthList, fmtNum2, fmtPct } from "@/lib/format";
+import type { Term } from "@/lib/glossary";
 import { useLayer } from "@/lib/layer";
 import { q } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+
+const PLAN_TERM = {
+  tou: "planTou",
+  ulo: "planUlo",
+  tiered: "planTiered",
+} as const satisfies Record<(typeof PLANS)[number], Term>;
 
 const PLANS = ["tou", "ulo", "tiered"] as const;
 
@@ -137,11 +145,15 @@ export function CostsPage() {
                   style={{ background: t.series[i] }}
                 />
                 {PLAN_NAMES[p]}
+                <InfoTip term={PLAN_TERM[p]} />
               </span>
               {c.cheapest === p ? (
-                <Badge variant="good">
-                  <Trophy /> Cheapest
-                </Badge>
+                <span className="inline-flex items-center gap-1">
+                  <Badge variant="good">
+                    <Trophy /> Cheapest
+                  </Badge>
+                  <InfoTip term="cheapestPlan" />
+                </span>
               ) : null}
             </div>
             <div className="text-2xl font-semibold tabular-nums" data-testid={`plan-${p}`}>
@@ -168,6 +180,7 @@ export function CostsPage() {
       <ChartCard
         className="mt-4"
         title="Monthly cost by plan"
+        term="monthlyCostByPlan"
         unit="$ CAD"
         description="Faded bars and * = month under 90 % coverage: real cost was higher."
         rows={c.months}
@@ -233,6 +246,7 @@ export function CostsPage() {
       <ChartCard
         className="mt-4"
         title="Time-of-use split"
+        term="touSplit"
         unit="kWh per month"
         description={`Off-peak ${fmtPct(c.touSplit.off)} · mid-peak ${fmtPct(c.touSplit.mid)} · on-peak ${fmtPct(c.touSplit.on)} of measured use.`}
         rows={c.months}

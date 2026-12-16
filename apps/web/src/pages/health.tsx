@@ -5,6 +5,7 @@ import { CalendarHeatmap, SwatchHatch } from "@/components/charts/charts";
 import { DataTable } from "@/components/data-table";
 import { LoadError, Loading, NoData } from "@/components/empty";
 import { HealthSummary, ISSUE_INFO } from "@/components/health-summary";
+import { InfoTip } from "@/components/info-tip";
 import { PageHeader } from "@/components/layout";
 import { MeterCheckCard } from "@/components/meter-check";
 import { Badge } from "@/components/ui/badge";
@@ -69,17 +70,25 @@ export function HealthPage() {
           </CardHeader>
           <CardContent>
             <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
-              <dt className="text-muted-foreground">Coverage, whole series</dt>
+              <dt className="text-muted-foreground flex items-center gap-1">
+                Coverage, whole series <InfoTip term="coverage" />
+              </dt>
               <dd className="text-right font-semibold tabular-nums" data-testid="coverage-total">
                 {fmtPct(t.coverage)}
               </dd>
-              <dt className="text-muted-foreground">Measured hours</dt>
+              <dt className="text-muted-foreground flex items-center gap-1">
+                Measured hours <InfoTip term="measuredHours" />
+              </dt>
               <dd className="text-right tabular-nums">
                 {fmtInt(t.includedHours)} of {fmtInt(t.expectedHours)}
               </dd>
-              <dt className="text-muted-foreground">Measured (default)</dt>
+              <dt className="text-muted-foreground flex items-center gap-1">
+                Measured (default) <InfoTip term="measuredTotal" />
+              </dt>
               <dd className="text-right tabular-nums">{fmtKwh(t.measuredKwh)}</dd>
-              <dt className="text-muted-foreground">Cleaned (incl. suspect edges)</dt>
+              <dt className="text-muted-foreground flex items-center gap-1">
+                Cleaned (incl. suspect edges) <InfoTip term="cleanedTotal" />
+              </dt>
               <dd className="text-right tabular-nums">{fmtKwh(t.cleanedKwh)}</dd>
             </dl>
           </CardContent>
@@ -90,6 +99,7 @@ export function HealthPage() {
       <ChartCard
         className="mt-4"
         title="Coverage calendar"
+        term="coverageCalendar"
         unit="% of hours measured"
         description="One cell per day; the stronger the colour, the more of the day was measured."
         rows={s.data.days ?? []}

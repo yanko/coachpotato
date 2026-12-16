@@ -2,8 +2,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    // apps/web is covered by Playwright (pnpm e2e), not Vitest.
-    projects: ["packages/*", "apps/api"],
+    // apps/web's pages are covered by Playwright (pnpm e2e); Vitest runs only apps/web/test.
+    projects: ["packages/*", "apps/api", "apps/web"],
     coverage: {
       provider: "v8",
       include: ["packages/core/src/**/*.ts"],

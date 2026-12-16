@@ -15,7 +15,7 @@ Each phase ends with tests + typecheck passing and a short summary. Don't start 
 ## Conventions
 - pnpm workspaces: `apps/web`, `apps/api`, `packages/core` (pure, framework-free), `packages/schema` (Zod). TypeScript `strict`. Biome.
 - Domain logic lives in `packages/core`, with unit tests and ≥ 90 % coverage. No aggregation in React.
-- Web: charts go through `<EChart>` + `ChartCard` (units, exact tooltip, table/CSV toggle); missing data is hatched, never zero. Colours come from the CSS chart tokens in `apps/web/src/styles.css`.
+- Web: charts go through `<EChart>` + `ChartCard` (units, exact tooltip, table/CSV toggle); missing data is hatched, never zero. Every metric gets an ⓘ (`term` is required on `Kpi` and `ChartCard`); its text goes in `apps/web/src/lib/glossary.ts` only, never inline. Colours come from the CSS chart tokens in `apps/web/src/styles.css`.
 - Time: store UTC + original device text. Period logic in `America/Toronto` via a tz library. **No hand-rolled DST math.**
 - **Never invent tariff numbers.** Unknown means `null`, with `verified` flags. Everything stays editable.
 - **Migrations are append-only: never edit, regenerate, rename or delete a committed or applied migration; always add a new one.** `pnpm db:generate` also appends to `apps/api/drizzle/migrations.lock.json`; `apps/api/test/migrations.test.ts` fails if a locked migration changes. (Regenerating Phase 4's migration after a draft was applied broke a dev DB with "table reading_overrides already exists".) Pending migrations on an existing DB write a `pre_migrate` backup first.

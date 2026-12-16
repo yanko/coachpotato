@@ -73,6 +73,7 @@ export function UsagePage() {
 
       <ChartCard
         title="Hourly use"
+        term="hourlyUse"
         unit="kWh per hour"
         description={`${h.data.from} → ${h.data.to}. Scroll or drag the slider to zoom.`}
         rows={points}
@@ -171,6 +172,7 @@ export function UsagePage() {
       <div className="mt-4 grid gap-4">
         <ChartCard
           title="Daily use"
+          term="dailyUse"
           unit="kWh per day"
           description="Measured hours only, with a 7-day mean."
           rows={days}
@@ -206,6 +208,7 @@ export function UsagePage() {
 
         <ChartCard
           title="Calendar"
+          term="calendarHeatmap"
           unit="kWh per day"
           description="One year of daily use; the stronger the colour, the more energy."
           rows={days}
@@ -228,6 +231,7 @@ export function UsagePage() {
 
         <ChartCard
           title="Load shape"
+          term="loadShape"
           unit="kWh per hour"
           description="Every hour of the year: date across, hour of day down. Shows timers, heating and overnight loads."
           rows={hm.data?.cells ?? []}

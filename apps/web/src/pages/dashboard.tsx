@@ -66,6 +66,7 @@ export function DashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi
           label="Measured, last 12 months"
+          term="measuredLast12"
           value={fmtKwh(l12?.measuredKwh)}
           sub={`${fmtPct(l12?.coverage)} of hours measured · ${l12Window}`}
           flag={
@@ -79,16 +80,19 @@ export function DashboardPage() {
         />
         <Kpi
           label="Average per measured day"
+          term="avgPerMeasuredDay"
           value={fmtKwh(l12?.avgDailyKwh)}
           sub={`Measured kWh ÷ measured hours × 24 · last 12 months, ${l12Window}`}
         />
         <Kpi
           label="Always-on load"
+          term="alwaysOnLoad"
           value={fmtW(ov.baseloadW)}
           sub={`p05 of 00:00–05:00 hours · last 30 days, ${ov.baseloadWindow ? fmtWindow(ov.baseloadWindow.from, ov.baseloadWindow.to) : "—"}`}
         />
         <Kpi
           label="Peak hour, last 12 months"
+          term="peakHour"
           value={fmtKwh(ov.peakHour?.kwh)}
           sub={ov.peakHour ? fmtHour(ov.peakHour.t) : "—"}
         />
@@ -158,6 +162,7 @@ export function DashboardPage() {
       <ChartCard
         className="mt-4"
         title="Daily use"
+        term="dailyUse"
         unit="kWh per day"
         description={`Measured hours only. Whole series, ${fmtWindow(ov.range?.first ?? "", ov.range?.last ?? "")}.`}
         rows={days}

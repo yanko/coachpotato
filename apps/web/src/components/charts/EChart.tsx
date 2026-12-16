@@ -52,7 +52,11 @@ export function EChart({
         aria: { enabled: true, label: { description: label } },
         ...option,
       },
-      { notMerge: true },
+      // Lazy: render on zrender's next frame, not inside setOption. A synchronous render of a
+      // large series (the hour × day heatmap) paints part now and queues the rest for the next
+      // frame; a chart disposed in between (React StrictMode's dev remount, every visit) made
+      // that frame throw "Cannot read properties of null (reading 'layerStack')" (zrender 6.1).
+      { notMerge: true, lazyUpdate: true },
     );
   }, [option, label]);
 

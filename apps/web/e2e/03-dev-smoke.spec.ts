@@ -50,3 +50,29 @@ test("every page loads under the Vite dev server without console errors", async 
   }
   expect(errors).toEqual([]);
 });
+
+// React StrictMode (dev only) disposes and remounts every chart at once. A synchronous ECharts
+// render of the hour × day heatmap left a frame queued for the disposed chart, which threw
+// "Cannot read properties of null (reading 'layerStack')" on every visit to Usage, and on a slow
+// CI runner always. A 6× slower CPU makes it certain without the fix (setOption lazyUpdate).
+test("charts survive StrictMode's dev remount on a slow CPU", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`${DEV}/login`);
+  await page.getByLabel("Username").fill(ADMIN.username);
+  await page.getByLabel("Password").fill(ADMIN.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(`${DEV}/`);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  const nav = page.getByRole("navigation", { name: "Main" });
+  for (let i = 0; i < 3; i++) {
+    await nav.getByRole("link", { name: "Usage" }).click();
+    await page.getByRole("img", { name: /Load shape/ }).waitFor();
+    await page.waitForTimeout(300);
+    await nav.getByRole("link", { name: "Glossary" }).click();
+    await page.waitForTimeout(300);
+  }
+  expect(errors).toEqual([]);
+});

@@ -3,16 +3,22 @@
  * localStorage and sent as `?layer=` to every analytics request. Data Health ignores it.
  */
 import { useSyncExternalStore } from "react";
+import { GLOSSARY, type Term } from "./glossary";
 
 export const LAYERS = ["raw", "cleaned", "adjusted", "calibrated"] as const;
 export type Layer = (typeof LAYERS)[number];
 export const DEFAULT_LAYER: Layer = "calibrated";
 
-export const LAYER_INFO: Record<Layer, { label: string; help: string }> = {
-  raw: { label: "Raw", help: "Every reading as imported, problems and all; gaps stay missing." },
-  cleaned: { label: "Cleaned", help: "Duplicates resolved; dropouts and suspect hours left out." },
-  adjusted: { label: "Adjusted", help: "Cleaned, plus your overrides." },
-  calibrated: { label: "Calibrated", help: "Adjusted, times the sensor's calibration factor." },
+/** Labels here; the explanations live in the glossary (`help` is its short text). */
+export const LAYER_INFO: Record<Layer, { label: string; term: Term; help: string }> = {
+  raw: { label: "Raw", term: "layerRaw", help: GLOSSARY.layerRaw.short },
+  cleaned: { label: "Cleaned", term: "layerCleaned", help: GLOSSARY.layerCleaned.short },
+  adjusted: { label: "Adjusted", term: "layerAdjusted", help: GLOSSARY.layerAdjusted.short },
+  calibrated: {
+    label: "Calibrated",
+    term: "layerCalibrated",
+    help: GLOSSARY.layerCalibrated.short,
+  },
 };
 
 const KEY = "coachpotato-layer";

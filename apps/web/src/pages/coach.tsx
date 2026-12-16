@@ -9,6 +9,7 @@ import { ChartCard } from "@/components/charts/ChartCard";
 import { SwatchInline } from "@/components/charts/charts";
 import { baseOption, EChart, useChartTheme } from "@/components/charts/EChart";
 import { LoadError, Loading } from "@/components/empty";
+import { InfoTip } from "@/components/info-tip";
 import { Kpi } from "@/components/kpi";
 import { PageHeader } from "@/components/layout";
 import { SettingCard } from "@/components/settings/common";
@@ -99,6 +100,7 @@ export function CoachPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="coach-kpis">
           <Kpi
             label="Coach house, usage all-in"
+            term="coachUsageAllIn"
             value={fmtCad(t.usageAllInCad)}
             sub={`${fmtDate(t.from)} – ${fmtDate(t.to)} · fixed charge ${d.fixedCharge.mode === "not_included" ? "shown separately" : d.fixedCharge.mode === "none" ? "not shown" : "included below"}`}
             flag={
@@ -112,6 +114,7 @@ export function CoachPage() {
           />
           <Kpi
             label="Coach-house use"
+            term="coachUse"
             value={`${fmtNum2(t.coachKwh)} kWh`}
             sub={
               t.estimatedKwh
@@ -121,11 +124,13 @@ export function CoachPage() {
           />
           <Kpi
             label="Share of the meter's kWh"
+            term="meterKwhShare"
             value={fmtPct(t.kwhShare)}
             sub={`of ${fmtNum2(t.knownMeterKwh)} kWh the meter read in the same hours`}
           />
           <Kpi
             label="Share of the energy cost"
+            term="energyCostShare"
             value={fmtPct(t.energyCostShare)}
             sub={`All-in ${cents(t.usageAllInCad, t.coachKwh)}/kWh on average`}
           />
@@ -175,12 +180,26 @@ function Statement({
                   {n} kWh · $ · %
                 </th>
               ))}
-              <th className="py-2 text-right font-normal">Energy</th>
-              <th className="py-2 text-right font-normal">Delivery + reg.</th>
-              <th className="py-2 text-right font-normal">OER</th>
-              <th className="py-2 text-right font-normal">HST</th>
-              <th className="py-2 text-right font-normal">Usage all-in</th>
-              {showFixed ? <th className="py-2 text-right font-normal">Fixed charge</th> : null}
+              <th className="py-2 text-right font-normal">
+                Energy <InfoTip term="statementEnergy" />
+              </th>
+              <th className="py-2 text-right font-normal">
+                Delivery + reg. <InfoTip term="statementDeliveryReg" />
+              </th>
+              <th className="py-2 text-right font-normal">
+                OER <InfoTip term="statementOer" />
+              </th>
+              <th className="py-2 text-right font-normal">
+                HST <InfoTip term="statementHst" />
+              </th>
+              <th className="py-2 text-right font-normal">
+                Usage all-in <InfoTip term="coachUsageAllIn" />
+              </th>
+              {showFixed ? (
+                <th className="py-2 text-right font-normal">
+                  Fixed charge <InfoTip term="statementFixedCharge" />
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
@@ -285,6 +304,7 @@ function PeriodChart({ rows, by }: { rows: StatementRow[]; by: "month" | "bill" 
     <ChartCard
       className="mt-4"
       title="Coach-house cost by period"
+      term="coachCostByPeriod"
       unit={by === "month" ? "$ all-in per month" : "$ all-in per bill period"}
       description="Lighter bars (*) are estimated: the clamp measured fewer than 90 % of the hours."
       rows={rows}
@@ -365,6 +385,7 @@ function MainHouse({ report }: { report: Extract<CoachReport, { available: true 
     <ChartCard
       className="mt-4"
       title="Main house vs coach house"
+      term="mainVsCoach"
       unit="kWh per month"
       description={`Main house = meter − coach house, hour by hour. ${report.mainHouse.negativeResidualHours} hour(s) where the clamp read more than the meter (clamp error) were clipped to 0 and flagged. Hours the coach house is unknown are left out.`}
       rows={months}

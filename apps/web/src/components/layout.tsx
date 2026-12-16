@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import {
   Activity,
+  BookOpen,
   Download,
   Gauge,
   HeartPulse,
@@ -19,6 +20,7 @@ import {
   Zap,
 } from "lucide-react";
 import { Toaster } from "sonner";
+import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/toggle-group";
 import { api, setCsrf } from "@/lib/api";
@@ -36,6 +38,7 @@ const NAV = [
   { to: "/adjustments", label: "Adjustments", icon: SlidersHorizontal },
   { to: "/imports", label: "Imports", icon: Upload },
   { to: "/guide", label: "Hydro One data", icon: Download },
+  { to: "/glossary", label: "Glossary", icon: BookOpen },
   { to: "/settings", label: "Settings", icon: Settings },
   { to: "/users", label: "Users", icon: Users, admin: true },
 ] as const;
@@ -44,21 +47,24 @@ const NAV = [
 export function LayerSelect() {
   const layer = useLayer();
   return (
-    <label className="flex items-center gap-1.5 text-xs" title={LAYER_INFO[layer].help}>
-      <span className="text-muted-foreground hidden sm:inline">Data</span>
-      <select
-        aria-label="Data layer"
-        value={layer}
-        onChange={(e) => setLayer(e.target.value as Layer)}
-        className="bg-muted h-7 rounded-md border-0 px-2 text-xs font-medium focus-visible:ring-[3px] focus-visible:ring-ring/50 outline-none"
-      >
-        {LAYERS.map((l) => (
-          <option key={l} value={l}>
-            {LAYER_INFO[l].label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <span className="flex items-center gap-1.5 text-xs">
+      <label className="flex items-center gap-1.5">
+        <span className="text-muted-foreground hidden sm:inline">Data</span>
+        <select
+          aria-label="Data layer"
+          value={layer}
+          onChange={(e) => setLayer(e.target.value as Layer)}
+          className="bg-muted h-7 rounded-md border-0 px-2 text-xs font-medium focus-visible:ring-[3px] focus-visible:ring-ring/50 outline-none"
+        >
+          {LAYERS.map((l) => (
+            <option key={l} value={l}>
+              {LAYER_INFO[l].label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <InfoTip term={LAYER_INFO[layer].term} />
+    </span>
   );
 }
 

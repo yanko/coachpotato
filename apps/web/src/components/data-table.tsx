@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { InfoTip } from "@/components/info-tip";
 import {
   Table,
   TableBody,
@@ -17,6 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { Term } from "@/lib/glossary";
 
 const features = tableFeatures({
   rowSortingFeature,
@@ -30,6 +32,8 @@ export interface Col<R> {
   value: (r: R) => string | number | boolean | null;
   cell?: (r: R) => ReactNode;
   numeric?: boolean;
+  /** Glossary entry for a metric column: an ⓘ beside the header. */
+  term?: Term;
 }
 
 export function DataTable<R extends object>({
@@ -91,6 +95,7 @@ export function DataTable<R extends object>({
                         <ArrowUpDown className="size-3 opacity-40" />
                       )}
                     </button>
+                    {c?.term ? <InfoTip term={c.term} className="ml-1" /> : null}
                   </TableHead>
                 );
               })}

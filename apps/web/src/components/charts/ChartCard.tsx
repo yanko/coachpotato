@@ -3,6 +3,7 @@
  */
 import { BarChart3, Download, TableIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@/components/ui/table";
 import { Segmented } from "@/components/ui/toggle-group";
 import { downloadText, toCsv } from "@/lib/format";
+import type { Term } from "@/lib/glossary";
 import { cn } from "@/lib/utils";
 
 export interface Column<R> {
@@ -31,6 +33,7 @@ const TABLE_LIMIT = 1000;
 
 export function ChartCard<R>({
   title,
+  term,
   unit,
   description,
   legend,
@@ -42,6 +45,8 @@ export function ChartCard<R>({
   className,
 }: {
   title: string;
+  /** The glossary entry behind the ⓘ (required: every metric explains itself). */
+  term: Term;
   unit: string;
   description?: ReactNode;
   legend?: ReactNode;
@@ -59,7 +64,8 @@ export function ChartCard<R>({
       <CardHeader>
         <div className="min-w-0">
           <CardTitle>
-            {title} <span className="text-muted-foreground text-sm font-normal">({unit})</span>
+            {title} <span className="text-muted-foreground text-sm font-normal">({unit})</span>{" "}
+            <InfoTip term={term} />
           </CardTitle>
           {description ? <CardDescription className="mt-1.5">{description}</CardDescription> : null}
         </div>

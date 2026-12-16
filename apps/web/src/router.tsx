@@ -16,6 +16,7 @@ import { AdjustmentsPage } from "./pages/adjustments";
 import { CoachPage } from "./pages/coach";
 import { CostsPage } from "./pages/costs";
 import { DashboardPage } from "./pages/dashboard";
+import { GlossaryPage } from "./pages/glossary";
 import { GuidePage } from "./pages/guide";
 import { HealthPage } from "./pages/health";
 import { ImportsPage } from "./pages/imports";
@@ -145,6 +146,11 @@ const accountRoute = createRoute({
   path: "/account",
   component: AccountPage,
 });
+const glossaryRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/glossary",
+  component: GlossaryPage,
+});
 const guideRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/guide",
@@ -165,6 +171,7 @@ export const routeTree = rootRoute.addChildren([
     coachRoute,
     adjustmentsRoute,
     guideRoute,
+    glossaryRoute,
     settingsRoute,
     usersRoute,
     accountRoute,

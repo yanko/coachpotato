@@ -1,0 +1,363 @@
+/**
+ * Every metric's explanation, in one place: the ⓘ tooltips and the Glossary page both read it.
+ *
+ * Rules for this file:
+ * - Say what a number means and how it's worked out. No tariff numbers (prices, OER and HST
+ *   rates live in Settings and change over time); name the setting instead.
+ * - `short` is the tooltip (one or two sentences). `long` adds detail on the Glossary page.
+ * - A key used by an ⓘ but missing here fails typecheck, and `apps/web/test/glossary.test.ts`
+ *   fails on unused, empty or duplicate entries.
+ */
+
+export interface GlossaryEntry {
+  /** The name as the UI shows it. */
+  term: string;
+  /** Tooltip text. */
+  short: string;
+  /** More detail, shown on the Glossary page under `short`. */
+  long?: string;
+  /** Glossary page section. */
+  group: GlossaryGroup;
+}
+
+export const GLOSSARY_GROUPS = [
+  "Usage",
+  "Data health",
+  "Data layers",
+  "Costs and plans",
+  "Bills",
+  "Coach house",
+  "Clock check",
+  "Imports",
+] as const;
+export type GlossaryGroup = (typeof GLOSSARY_GROUPS)[number];
+
+export const GLOSSARY = {
+  // ---- Usage ------------------------------------------------------------------------------
+  measuredLast12: {
+    group: "Usage",
+    term: "Measured, last 12 months",
+    short:
+      "Energy the clamp actually recorded in the last 12 months (8,760 hours). Gaps and dropouts add nothing, so with low coverage the real total is higher.",
+    long: "Nothing is annualised or filled in. The coverage next to it says how much of the year was measured; below 90 % the tile is marked incomplete.",
+  },
+  avgPerMeasuredDay: {
+    group: "Usage",
+    term: "Average per measured day",
+    short:
+      "Measured kWh ÷ measured hours × 24, over the last 12 months: a typical day's use, unaffected by missing hours.",
+  },
+  alwaysOnLoad: {
+    group: "Usage",
+    term: "Always-on load",
+    short:
+      "The power that never switches off (fridge, standby, network gear): the 5th percentile of the 00:00–05:00 hours of the last 30 days, in watts.",
+    long: "Using a low percentile of night hours rather than the minimum keeps one odd reading from setting it.",
+  },
+  peakHour: {
+    group: "Usage",
+    term: "Peak hour",
+    short: "The single measured hour with the most energy in the last 12 months, and when it was.",
+  },
+  dailyUse: {
+    group: "Usage",
+    term: "Daily use",
+    short:
+      "kWh per day from measured hours only, so a day with missing hours shows less than it really used.",
+  },
+  hourlyUse: {
+    group: "Usage",
+    term: "Hourly use",
+    short:
+      "kWh in each hour. Missing hours are hatched, never drawn as zero; excluded hours are shaded.",
+  },
+  calendarHeatmap: {
+    group: "Usage",
+    term: "Calendar",
+    short: "One square per day for a year; the darker, the more energy that day.",
+  },
+  loadShape: {
+    group: "Usage",
+    term: "Load shape",
+    short:
+      "Every hour of the year as a grid: date across, hour of day down. Timers, heating and overnight loads show up as stripes.",
+  },
+
+  // ---- Data health ------------------------------------------------------------------------
+  coverage: {
+    group: "Data health",
+    term: "Coverage",
+    short:
+      "The share of expected hours with a real reading. Gaps, dropouts and excluded hours don't count.",
+    long: "A month under 90 % (the complete-month threshold in Settings) is marked incomplete everywhere, because its totals and costs are too low.",
+  },
+  coverageCalendar: {
+    group: "Data health",
+    term: "Coverage calendar",
+    short:
+      "One cell per day; the stronger the colour, the more of that day's hours were measured. Hatching marks days with a gap or a long dropout.",
+  },
+  measuredHours: {
+    group: "Data health",
+    term: "Measured hours",
+    short: "Hours that count towards totals: readings that are present and not excluded.",
+  },
+  measuredTotal: {
+    group: "Data health",
+    term: "Measured (default)",
+    short:
+      "Total kWh of the measured hours. This is the number every page uses unless you pick another data layer.",
+  },
+  cleanedTotal: {
+    group: "Data health",
+    term: "Cleaned (incl. suspect edges)",
+    short: "The measured total plus the suspect edge hours that were excluded, for comparison.",
+  },
+  gap: {
+    group: "Data health",
+    term: "Gap",
+    short: "Hours missing from every imported file. They count as missing, never as zero.",
+  },
+  dropout: {
+    group: "Data health",
+    term: "Dropout",
+    short:
+      "A run of 0.00 kWh readings (3 hours or more by default, set per sensor): the transmitter lost contact. Treated as missing.",
+  },
+  duplicate: {
+    group: "Data health",
+    term: "Duplicate",
+    short:
+      "An hour that appears twice in an export, usually after a device reset. The later value is kept unless it's 0.00; both raw values are stored.",
+  },
+  suspectEdge: {
+    group: "Data health",
+    term: "Suspect edge",
+    short:
+      "An hour right next to a gap or dropout, often a partial reading. Implausibly low ones are excluded; the rest count and are listed.",
+    long: "Excluded when the hour is below the edge factor × that month's 5th-percentile hour (both per sensor, in Settings), or when it came from a duplicate whose two values differ by more than 2×.",
+  },
+  outlier: {
+    group: "Data health",
+    term: "Outlier",
+    short:
+      "An hour far above the same hour of the week nearby, or above the service cap. Hours over the cap are excluded; others are only flagged.",
+    long: "The cap is the sensor's service amps × 240 V. The soft test is a robust z-score against the same hour of the week, four weeks either side.",
+  },
+  flatline: {
+    group: "Data health",
+    term: "Flat-line",
+    short:
+      "The same non-zero value for 6 hours or more, which usually means a stuck sensor. Flagged only.",
+  },
+  dstAnomaly: {
+    group: "Data health",
+    term: "DST anomaly",
+    short:
+      "Hours that don't fit the sensor's clock mode around a daylight-saving change. Check the clock mode.",
+  },
+
+  // ---- Data layers ------------------------------------------------------------------------
+  layerRaw: {
+    group: "Data layers",
+    term: "Raw",
+    short: "Every reading as imported, problems and all. Gaps stay missing.",
+  },
+  layerCleaned: {
+    group: "Data layers",
+    term: "Cleaned",
+    short: "Duplicates resolved; dropouts and excluded suspect hours left out.",
+  },
+  layerAdjusted: {
+    group: "Data layers",
+    term: "Adjusted",
+    short:
+      "Cleaned, plus your overrides (set, scale, exclude, real zero). The raw data never changes.",
+  },
+  layerCalibrated: {
+    group: "Data layers",
+    term: "Calibrated",
+    short: "Adjusted, multiplied by the sensor's calibration factor (Settings → Sensors).",
+  },
+
+  // ---- Costs and plans --------------------------------------------------------------------
+  planTou: {
+    group: "Costs and plans",
+    term: "Time-of-use (TOU)",
+    short:
+      "Ontario's default plan: a different price for off-peak, mid-peak and on-peak hours, which change with the season. Holidays and weekends are off-peak.",
+  },
+  planUlo: {
+    group: "Costs and plans",
+    term: "Ultra-low overnight (ULO)",
+    short:
+      "A plan with a very cheap overnight price and an expensive weekday on-peak, plus weekend off-peak and mid-peak periods.",
+  },
+  planTiered: {
+    group: "Costs and plans",
+    term: "Tiered",
+    short:
+      "One price up to a monthly threshold and a higher price above it. The threshold depends on the season and is scaled by the month's coverage.",
+    long: "Scaling keeps a half-measured month from looking cheaper than it was: the threshold shrinks with the share of hours measured.",
+  },
+  monthlyCostByPlan: {
+    group: "Costs and plans",
+    term: "Monthly cost by plan",
+    short:
+      "What the measured energy would have cost each month on each plan, at the prices in Settings. Energy charges only; delivery and taxes are on the bills.",
+  },
+  cheapestPlan: {
+    group: "Costs and plans",
+    term: "Cheapest plan",
+    short:
+      "Decided on complete months only. If any hour has no price, no plan is named: hours without a price would add nothing to that plan's cost.",
+  },
+  touSplit: {
+    group: "Costs and plans",
+    term: "Time-of-use split",
+    short:
+      "How much of the measured energy fell in off-peak, mid-peak and on-peak hours each month.",
+  },
+
+  // ---- Bills ------------------------------------------------------------------------------
+  actualBills: {
+    group: "Bills",
+    term: "Actual bills",
+    short:
+      "Total charges from the utility's Green Button bill summaries for the most recent billing periods: the whole account, not just the clamp.",
+  },
+  billedUse: {
+    group: "Bills",
+    term: "Billed use",
+    short:
+      "kWh the utility meter recorded over the same billing periods: everything on the account.",
+  },
+  allInPrice: {
+    group: "Bills",
+    term: "All-in price",
+    short:
+      "Total charges ÷ kWh, with energy, delivery, regulatory charges, the rebate and HST all included.",
+    long: "On equal billing the amount you pay each month differs from the charges; this uses the charges.",
+  },
+  billBreakdown: {
+    group: "Bills",
+    term: "Bill breakdown",
+    short:
+      "Each bill split into energy by period, delivery, regulatory and HST, stacked; the Ontario Electricity Rebate sits below zero.",
+  },
+
+  // ---- Coach house ------------------------------------------------------------------------
+  coachUsageAllIn: {
+    group: "Coach house",
+    term: "Coach house, usage all-in",
+    short:
+      "The coach house's share of the bills: energy at the utility's own hourly price, plus delivery, regulatory, rebate and HST on its kWh.",
+    long: "The account's fixed monthly charge is shown separately unless Settings → Coach house says how to split it. Periods where the clamp measured under 90 % of the hours are marked estimated.",
+  },
+  coachUse: {
+    group: "Coach house",
+    term: "Coach-house use",
+    short:
+      "kWh the clamp measured in the hours the meter also has, plus gap estimates if you turned them on.",
+  },
+  meterKwhShare: {
+    group: "Coach house",
+    term: "Share of the meter's kWh",
+    short:
+      "Coach-house kWh ÷ the meter's kWh, over the hours the clamp measured (estimated hours left out).",
+  },
+  energyCostShare: {
+    group: "Coach house",
+    term: "Share of the energy cost",
+    short:
+      "The coach house's energy cost ÷ the meter's energy cost in the same hours, both at the utility's hourly prices. Differs from the kWh share when its use leans to cheaper or dearer hours.",
+  },
+  coachCostByPeriod: {
+    group: "Coach house",
+    term: "Coach-house cost by period",
+    short:
+      "The coach house's all-in cost per calendar month or per bill period. Lighter bars are estimated.",
+  },
+  mainVsCoach: {
+    group: "Coach house",
+    term: "Main house vs coach house",
+    short:
+      "Main house = meter − coach house, hour by hour. Hours where the clamp read more than the meter are clipped to 0 and counted.",
+  },
+  statementEnergy: {
+    group: "Coach house",
+    term: "Energy",
+    short:
+      "Coach-house kWh in each hour × the utility's price for that hour, from the Green Button data.",
+  },
+  statementDeliveryReg: {
+    group: "Coach house",
+    term: "Delivery + regulatory",
+    short:
+      "The per-kWh part of delivery and regulatory charges × coach-house kWh. The rates are derived from your bills (Settings → Coach house).",
+  },
+  statementOer: {
+    group: "Coach house",
+    term: "OER",
+    short:
+      "Ontario Electricity Rebate: a percentage off the pre-rebate subtotal, at the rate in Settings for that date. Shown as a negative amount.",
+  },
+  statementHst: {
+    group: "Coach house",
+    term: "HST",
+    short: "Harmonized sales tax on the same pre-rebate subtotal, at the rate in Settings.",
+  },
+  statementFixedCharge: {
+    group: "Coach house",
+    term: "Fixed charge",
+    short:
+      "The account's daily fixed delivery charge for the period. Split as chosen in Settings → Coach house, or shown separately.",
+  },
+
+  // ---- Clock check ------------------------------------------------------------------------
+  clockCheck: {
+    group: "Clock check",
+    term: "Clock check",
+    short:
+      "Compares the clamp with the meter hour by hour under each possible clock setting and suggests the one that lines up best.",
+    long: "The E-Max clock ignores daylight saving. A wrong clock setting shifts every hour into the wrong price period.",
+  },
+  correlationR: {
+    group: "Clock check",
+    term: "r (correlation)",
+    short:
+      "How closely the clamp's hours rise and fall with the meter's, from −1 to 1. Higher means a better fit. The clamp measures only part of the meter, so it never reaches 1.",
+  },
+  overlapHours: {
+    group: "Clock check",
+    term: "Hours compared",
+    short: "Hours where both the clamp and the meter have a reading under that clock setting.",
+  },
+  meterEstimatedHours: {
+    group: "Clock check",
+    term: "Meter estimated hours",
+    short:
+      "Hours the utility filled in because the meter didn't report, usually during an outage. Counted, but flagged.",
+  },
+
+  // ---- Imports ----------------------------------------------------------------------------
+  importNew: {
+    group: "Imports",
+    term: "New",
+    short: "Readings for hours that weren't stored yet.",
+  },
+  importIdentical: {
+    group: "Imports",
+    term: "Identical",
+    short: "Readings already stored with the same value. Re-importing overlapping exports is safe.",
+  },
+  importConflicting: {
+    group: "Imports",
+    term: "Conflicting",
+    short:
+      "Readings for an hour already stored with a different value. The conflict policy keeps one (a non-zero value first, then the newer export) and records the other.",
+  },
+} as const satisfies Record<string, GlossaryEntry>;
+
+export type Term = keyof typeof GLOSSARY;
+export const TERMS = Object.keys(GLOSSARY) as Term[];

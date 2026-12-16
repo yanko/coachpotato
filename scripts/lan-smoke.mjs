@@ -83,27 +83,50 @@ try {
     responses.push({ url: r.url(), status: r.status() });
     if (/\.(js|css)(\?|$)/.test(r.url())) assets.push({ url: r.url(), status: r.status() });
   });
-  const res = await page.goto(`${origin}/`, { waitUntil: "load" });
+  /**
+   * Load a page, wait for `ready`, and judge its requests. If the only problems are cancelled
+   * requests that never got their 200 (see lan-smoke-requests.mjs), reload once and judge both
+   * loads together.
+   */
+  async function loadAndJudge(path, ready) {
+    const from = { responses: responses.length, failed: failed.length };
+    const res = await page.goto(`${origin}${path}`, { waitUntil: "load" });
+    const visible = async () => {
+      try {
+        await ready().waitFor({ state: "visible", timeout: 30_000 });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    let rendered = await visible();
+    const judge = () => judgeRequests(responses.slice(from.responses), failed.slice(from.failed));
+    let verdict = judge();
+    if (verdict.retryable) {
+      console.log(`note  ${path}: only cancelled requests failed; reloading once`);
+      await page.reload({ waitUntil: "load" });
+      rendered = await visible();
+      verdict = judge();
+    }
+    return { res, rendered, verdict };
+  }
+
+  const app = await loadAndJudge("/", () => page.getByRole("button", { name: "Sign in" }));
+  const res = app.res;
   const headers = res?.headers() ?? {};
   check(
     "no upgrade-insecure-requests in the page's CSP",
     !/upgrade-insecure-requests/.test(headers["content-security-policy"] ?? ""),
   );
   check("no Strict-Transport-Security header", !headers["strict-transport-security"]);
-  const signIn = page.getByRole("button", { name: "Sign in" });
-  let rendered = false;
-  try {
-    await signIn.waitFor({ state: "visible", timeout: 30_000 });
-    rendered = true;
-  } catch {}
-  check("login page renders (Sign in button visible)", rendered, page.url());
+  check("login page renders (Sign in button visible)", app.rendered, page.url());
   const js = assets.filter((a) => /\.js(\?|$)/.test(a.url));
   check(
     "the JS bundle loads over plain http from the same origin",
     js.length > 0 && assets.every((a) => a.url.startsWith(`${origin}/`) && a.status === 200),
     assets.map((a) => `${a.status} ${a.url}`).join(", ") || "no JS/CSS requests",
   );
-  const verdict = judgeRequests(responses, failed);
+  const verdict = app.verdict;
   check(
     "no failed requests",
     verdict.ok,
@@ -120,16 +143,12 @@ try {
   );
 
   // Swagger UI ships its own CSP (also without upgrade-insecure-requests).
-  const docsFailed = failed.length;
-  const docsResponses = responses.length;
-  await page.goto(`${origin}/api/docs`, { waitUntil: "load" });
-  let docs = false;
-  try {
-    await page.locator(".swagger-ui .info").waitFor({ state: "visible", timeout: 30_000 });
-    docs = true;
-  } catch {}
-  const docsVerdict = judgeRequests(responses.slice(docsResponses), failed.slice(docsFailed));
-  check("API docs (/api/docs) render", docs && docsVerdict.ok, docsVerdict.problems.join("; "));
+  const docs = await loadAndJudge("/api/docs", () => page.locator(".swagger-ui .info"));
+  check(
+    "API docs (/api/docs) render",
+    docs.rendered && docs.verdict.ok,
+    docs.verdict.problems.join("; "),
+  );
 } finally {
   await browser.close();
 }

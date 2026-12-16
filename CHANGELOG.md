@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Planned
+- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
+
+## [0.2.0] - 2026-12-16
+
 ### Added
 - Multiple users with roles (SPEC AUTH-3): **admin** (everything), **editor** (imports, overrides, settings, rebuild; no users or backups) and **viewer** (read-only, exports included). The API enforces every role on every route; the UI only hides what a role can't use.
 - Users page: one-time invite links (7 days) and password-reset links (24 h) for an admin to copy, change roles, disable/enable (never delete). Disabling ends the user's sessions; the last active admin can't be disabled or demoted. Only token hashes are stored, tokens live in the URL fragment, nothing is emailed, and the public link endpoints are rate-limited like login. Every action is audited.
@@ -18,9 +23,6 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Changed
 - `OPS-6 (primary harness)` is a required check on `main`.
-
-### Planned
-- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 
 ## [0.1.1] - 2026-12-15
 
@@ -56,6 +58,7 @@ First public version.
 - Unraid template (`unraid/coachpotato.xml`), `compose.prod.yaml` and `docs/DEPLOY-UNRAID.md`.
 - Release workflow: native multi-arch builds, an AVX2-free gate under QEMU `SandyBridge` with negative and positive controls (`scripts/ops6.mjs`), provenance attestation and SBOM.
 
-[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/yanko/coachpotato/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/yanko/coachpotato/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/yanko/coachpotato/releases/tag/v0.1.0

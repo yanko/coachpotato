@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Planned
+- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
+
+## [0.4.1] - 2026-12-16
+
 ### Added
 - Dashboard reminder when the Hydro One meter data is more than 35 days old, to download a new Green Button file (up to 24 months) into the inbox. Dismissing it hides it until the meter data moves to a new date.
 - Deploy guide: mapping the `coachpotato-inbox` share on a Mac and on Windows, and saving browser downloads straight into it.
@@ -11,9 +16,6 @@ All notable changes to this project are documented here. The format is based on 
 ### Fixed
 - Coach house statement fits a 1360 px window with the sidebar open; each period's $ and % sit under its kWh.
 - The inbox leaves browser downloads in progress (`.crdownload`, `.part`, `.download`, `.tmp`) alone instead of moving them to `failed/`.
-
-### Planned
-- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 
 ## [0.4.0] - 2026-12-16
 
@@ -104,7 +106,8 @@ First public version.
 - Unraid template (`unraid/coachpotato.xml`), `compose.prod.yaml` and `docs/DEPLOY-UNRAID.md`.
 - Release workflow: native multi-arch builds, an AVX2-free gate under QEMU `SandyBridge` with negative and positive controls (`scripts/ops6.mjs`), provenance attestation and SBOM.
 
-[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/yanko/coachpotato/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/yanko/coachpotato/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/yanko/coachpotato/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/yanko/coachpotato/compare/v0.1.1...v0.2.0

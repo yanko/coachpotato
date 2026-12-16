@@ -96,7 +96,7 @@ export function ActualBills({ bills }: { bills: Bill[] }) {
   const end = last.at(-1);
   return (
     <section className="mt-4 space-y-4" data-testid="actual-bills">
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Kpi
           label={`Actual bills, last ${last.length} periods`}
           term="actualBills"

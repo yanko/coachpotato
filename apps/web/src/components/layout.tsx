@@ -289,17 +289,21 @@ function TopBar({
       <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
       {/* On a phone the page's own heading says where you are; the bar keeps its controls. */}
       <Breadcrumb className="hidden min-w-0 sm:block">
-        <BreadcrumbList>
+        <BreadcrumbList className="flex-nowrap">
           {page ? (
             <>
               {page.group !== page.item.label ? (
                 <>
-                  <BreadcrumbItem className="hidden sm:inline-flex">{page.group}</BreadcrumbItem>
-                  <BreadcrumbSeparator className="hidden sm:block" />
+                  <BreadcrumbItem className="hidden whitespace-nowrap lg:inline-flex">
+                    {page.group}
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator className="hidden lg:block" />
                 </>
               ) : null}
               <BreadcrumbItem>
-                <BreadcrumbPage className="truncate">{page.item.label}</BreadcrumbPage>
+                <BreadcrumbPage className="truncate whitespace-nowrap">
+                  {page.item.label}
+                </BreadcrumbPage>
               </BreadcrumbItem>
             </>
           ) : null}

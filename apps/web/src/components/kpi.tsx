@@ -51,7 +51,7 @@ export function Kpi({
       data-slot="kpi"
       className="@container/card from-primary/[0.03] to-card dark:to-card gap-3 bg-gradient-to-t py-4 dark:from-white/[0.02]"
     >
-      <CardHeader className="flex-nowrap items-start">
+      <CardHeader className="items-start">
         <CardDescription className="flex min-w-0 items-center gap-1">
           <span>{label}</span>
           <InfoTip term={term} />

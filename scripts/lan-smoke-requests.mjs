@@ -6,6 +6,10 @@
  * (net::ERR_NETWORK_CHANGED). Such a cancellation is harmless only if the same URL also loaded
  * with 200 during the run. Every other failure counts: a URL that never succeeded, any other
  * network error, and any 4xx/5xx response, except the few the app gives on purpose (EXPECTED).
+ *
+ * Chromium doesn't always reissue a request it cancelled, so the URL never gets its 200.
+ * `retryable` says the only problems are such cancellations: the smoke then reloads the page
+ * once and judges both loads together (still: every URL must load with 200 at least once).
  */
 
 /** Errors that mean "cancelled", not "broken". */
@@ -30,13 +34,21 @@ export function judgeRequests(responses, failures) {
   const loaded = new Set(responses.filter((r) => r.status === 200).map((r) => r.url));
   const problems = [];
   const ignored = [];
+  let hard = 0;
   for (const r of responses) {
-    if (r.status >= 400 && !expected(r)) problems.push(`${r.url} (HTTP ${r.status})`);
+    if (r.status >= 400 && !expected(r)) {
+      problems.push(`${r.url} (HTTP ${r.status})`);
+      hard++;
+    }
   }
   for (const f of failures) {
     const line = `${f.url} (${f.error})`;
     if (CANCELLED.includes(f.error) && loaded.has(f.url)) ignored.push(line);
-    else problems.push(line);
+    else {
+      problems.push(line);
+      if (!CANCELLED.includes(f.error)) hard++;
+    }
   }
-  return { ok: problems.length === 0, problems, ignored };
+  const ok = problems.length === 0;
+  return { ok, problems, ignored, retryable: !ok && hard === 0 };
 }

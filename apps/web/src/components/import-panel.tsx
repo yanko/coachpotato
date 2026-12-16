@@ -233,6 +233,30 @@ export function ImportPanel({ onCommitted }: { onCommitted?: (results: ImportRes
               </TableBody>
             </Table>
           </div>
+          {results.some((r) => r.summary) ? (
+            <ul aria-label="Import summary" className="space-y-1 text-sm">
+              {results
+                .filter((r) => r.summary)
+                .map((r) => (
+                  <li
+                    key={`s-${r.filename}`}
+                    data-testid={`import-summary-${r.filename}`}
+                    className="flex items-start gap-2"
+                  >
+                    <CheckCircle2
+                      className={cn(
+                        "mt-0.5 size-4 shrink-0",
+                        r.status === "imported" ? "text-primary" : "text-muted-foreground",
+                      )}
+                      aria-hidden
+                    />
+                    <span>
+                      <b>{r.filename}:</b> {r.summary}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          ) : null}
           {results
             .filter((r) => r.message || (r.skippedRows ?? 0) > 0 || (r.errors?.length ?? 0) > 0)
             .map((r) => (

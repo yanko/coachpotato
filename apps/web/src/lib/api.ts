@@ -134,6 +134,12 @@ export interface OverviewResponse {
   conflicts?: number;
   lastImport?: { at: string; filename: string } | null;
   lastHourlyReading?: string | null;
+  /** ING-10: the last stored hour per source, and the last import. */
+  dataThrough?: {
+    clamp: { sensor: string; key: string; startUtc: string } | null;
+    meter: { sensor: string; key?: string; startUtc?: string } | null;
+    lastImport: { at: string; filename: string } | null;
+  };
   costs?:
     | (Pick<PlanComparison, "pricesAsOf" | "all" | "complete" | "cheapest" | "unpricedKwh"> & {
         /** "account": the comparison is on the utility meter (the clamp is a sub-unit on it). */
@@ -216,6 +222,22 @@ export interface ImportResult {
   errors?: { line: number; message: string }[];
   message?: string;
   conflictSamples?: { sensor: string; periodKey: string; existing: number; incoming: number }[];
+  /** ING-10: per-sensor delta (an estimate on a dry run) and its sentence. */
+  delta?: ImportDelta[];
+  summary?: string;
+}
+export interface ImportDelta {
+  sensor: string;
+  granularity: "hour" | "day" | "month";
+  new: number;
+  changed: number;
+  unchanged: number;
+  removed: number;
+  kwhAdded: number;
+  rangeBefore: { start: string; end: string } | null;
+  rangeAfter: { start: string; end: string } | null;
+  conflictsAdded: number;
+  preview: boolean;
 }
 export interface SourceFile {
   id: number;

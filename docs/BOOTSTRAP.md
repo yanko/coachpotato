@@ -43,7 +43,7 @@ Then make the default alias Node 26 (`fnm default 26`) and restart the app. `whi
 | `pnpm install` | install workspace deps | 1 |
 | `pnpm test` | Vitest, all packages (goldens included) | 1 |
 | `pnpm test:coverage` | coverage; `packages/core` ≥ 90 % | 1 |
-| `pnpm test:real` | local-only tests on the account holder's real exports. Set `COACHPOTATO_REAL_DIR` to the folder that holds them and `coachpotato-goldens.local.json` (expected values; never committed). Without it they skip. They never open a customer-information export | 2 |
+| `pnpm test:real` | local-only tests on the account holder's real exports. Set `COACHPOTATO_REAL_DIR` to the folder that holds them and `coachpotato-goldens.local.json` (expected values; never committed). Without it they skip. They never open a customer-information export. `COACHPOTATO_REAL_DATA_DIR` (a folder of dated Efergy export folders) runs the rolling-window import check on the last two | 2 |
 | `pnpm typecheck` | `tsc --noEmit` across workspaces | 1 |
 | `pnpm lint` / `pnpm format` | Biome | 1 |
 | `pnpm dev` | API with reload (`node --watch`) on :8080 (data in `.data/config`, inbox `.data/inbox`) **and** Vite with HMR on **http://localhost:5173**, proxying `/api` to :8080 | 2, 3 |

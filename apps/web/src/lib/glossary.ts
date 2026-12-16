@@ -357,6 +357,13 @@ export const GLOSSARY = {
     short:
       "Readings for an hour already stored with a different value. The conflict policy keeps one (a non-zero value first, then the newer export) and records the other.",
   },
+  dataThrough: {
+    group: "Imports",
+    term: "Data through",
+    short:
+      "The last hour stored for each source (the clamp on its device clock, the utility meter in Toronto time) and when the last file was imported.",
+    long: "Each Efergy export holds about the last 350 days, so a newer export adds only the hours since the previous one; older hours it no longer contains stay stored. Coach-house figures need both sources, so they only move once the meter data reaches the new clamp hours.",
+  },
 } as const satisfies Record<string, GlossaryEntry>;
 
 export type Term = keyof typeof GLOSSARY;

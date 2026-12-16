@@ -59,8 +59,18 @@ export function mulberry32(seed) {
 const r2 = (x) => Math.round(x * 100) / 100;
 const r3 = (x) => Math.round(x * 1000) / 1000;
 
+/**
+ * A rolling-window export pair (ING-10): the device keeps about 350 days, so the next day's export
+ * adds new hours at the end and drops the oldest. Day 2 = day 1 − its first 24 hours + 27 new
+ * hours; DD moves one day; MM is byte-identical.
+ */
+export const ROLLING = {
+  day1: { hhFirst: "2025-12-14 00:00", hhLast: HH_LAST, ddFirst: "2026-11-10" },
+  day2: { hhFirst: "2025-12-15 00:00", hhLast: "2026-12-11 14:00", ddFirst: "2026-11-11" },
+};
+
 /** Every model hour: UTC start, clamp device text, Toronto local parts, true loads, clamp reading. */
-export function siteHours() {
+export function siteHours(last = HH_LAST) {
   const rnd = mulberry32(20261214);
   const gauss = () => {
     const u = 1 - rnd();
@@ -69,7 +79,7 @@ export function siteHours() {
   };
   const holidays = holidayDateSet(oebHolidaySeeds());
   const t0 = deviceToInstant(MODEL_FIRST, CLAMP_CLOCK).epochMilliseconds;
-  const t1 = deviceToInstant(HH_LAST, CLAMP_CLOCK).epochMilliseconds;
+  const t1 = deviceToInstant(last, CLAMP_CLOCK).epochMilliseconds;
   const out = [];
   let day = "";
   let anomaly = 0;
@@ -133,7 +143,7 @@ export function siteHours() {
 }
 
 /** The clamp's HH rows ([device text, kWh]) with every quirk applied, in export order. */
-export function clampRows(hours) {
+export function clampRows(hours, hhFirst = HH_FIRST) {
   const rows = [];
   const zeroRun = (first, n) => {
     const start = hours.findIndex((x) => x.device === first);
@@ -145,7 +155,7 @@ export function clampRows(hours) {
   const beforeShort = hours[shortIdx - 1]?.device;
   const afterShort = hours[shortIdx + SHORT_ZERO_HOURS]?.device;
   for (const h of hours) {
-    if (h.device < HH_FIRST) continue;
+    if (h.device < hhFirst) continue;
     if (h.device >= GAP_FIRST && h.device <= GAP_LAST) continue;
     if (h.device === GAP_DUP) {
       rows.push([h.device, 2.35], [h.device, 0.95]);
@@ -166,22 +176,23 @@ const header = `Timestamp, Energy_${SENSOR}_kWh`;
 const csv = (lines) => `${[header, ...lines].join("\r\n")}\r\n`;
 
 /** Efergy HH.CSV / DD.CSV / MM.CSV text: CRLF, padded values, a NUL inside DD's quoted dates. */
-export function efergyFiles(hours) {
-  const rows = clampRows(hours);
+export function efergyFiles(hours, window = { hhFirst: HH_FIRST, ddFirst: DD_FIRST }) {
+  const { hhFirst, ddFirst } = window;
+  const rows = clampRows(hours, hhFirst);
   const hh = csv(rows.map(([t, v]) => `"${t}",${v.toFixed(2).padStart(7)}`));
 
   const byDay = new Map();
   for (const [t, v] of rows) byDay.set(t.slice(0, 10), (byDay.get(t.slice(0, 10)) ?? 0) + v);
-  const days = [...byDay.keys()].filter((d) => d >= DD_FIRST).slice(0, DD_DAYS);
+  const days = [...byDay.keys()].filter((d) => d >= ddFirst).slice(0, DD_DAYS);
   const dd = csv(days.map((d) => `"${d}\u0000",${byDay.get(d).toFixed(2).padStart(8)}`));
 
   // MM: the model's clamp readings before the HH export, the exported rows inside it.
   const byMonth = new Map();
   for (const h of hours)
-    if (h.device < HH_FIRST)
+    if (h.device < hhFirst)
       byMonth.set(h.device.slice(0, 7), (byMonth.get(h.device.slice(0, 7)) ?? 0) + h.clamp);
   for (const [t, v] of rows) byMonth.set(t.slice(0, 7), (byMonth.get(t.slice(0, 7)) ?? 0) + v);
-  const lastMonth = HH_LAST.slice(0, 7);
+  const lastMonth = (rows.at(-1)?.[0] ?? HH_LAST).slice(0, 7);
   const months = [...byMonth.keys()].filter((m) => m !== MM_MISSING && m !== lastMonth);
   const mm = csv(months.map((m) => `"${m}",${byMonth.get(m).toFixed(2).padStart(9)}`));
   return { hh, dd, mm, rows };

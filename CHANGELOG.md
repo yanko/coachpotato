@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- Import delta summary (ING-10): the dry run says what an import will add ("Will add 27 hours (… kWh) …"), and the result what it added, changed and kept, with any new conflicts and the new end of the data. The same sentence goes in the import's audit row and the inbox `.log` file.
+- Dashboard "Data through": the last stored hour of the clamp and of the meter, and the last import, so a new export's effect is visible.
+
+### Changed
+- The Dashboard overview's last hourly reading is now the selected sensor's last stored hour (it used to compare clamp and meter file ranges, whose time formats don't sort together).
+
 ### Planned
 - Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 

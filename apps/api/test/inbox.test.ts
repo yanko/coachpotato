@@ -29,6 +29,13 @@ describe("ING-7 inbox watcher", () => {
     expect(existsSync(join(inboxDir, "processed", "HH.CSV"))).toBe(true);
     const log = JSON.parse(readFileSync(join(inboxDir, "processed", "HH.CSV.log"), "utf8"));
     expect(log).toMatchObject({ ok: true, result: { status: "imported", diff: { new: 8463 } } });
+    // ING-10: the delta, as a sentence and as numbers.
+    expect(log.summary).toMatch(
+      /^Added 8,463 hours \([\d,.]+ kWh\); no new conflicts; data now runs through 2026-12-10 11:00\.$/,
+    );
+    expect(log.result.delta).toEqual([
+      expect.objectContaining({ sensor: "000000", granularity: "hour", new: 8463, removed: 0 }),
+    ]);
     expect(existsSync(join(inboxDir, "failed", "notes.txt.log"))).toBe(true);
     expect(existsSync(join(inboxDir, "failed", "broken.csv.log"))).toBe(true);
     expect(existsSync(join(inboxDir, ".partial"))).toBe(true);

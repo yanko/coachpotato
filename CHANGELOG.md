@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- Browser click logs name a control once ("Activity", not "ActivityActivity") and an audit row as "Audit entry #N" instead of its whole text.
+- Audit wording: a password reset from the command line names the account once ("The command line reset the password of “…”."), and a sensor clock change names the sensor.
+- The Audit page's user filter lists accounts and system actors only, not names typed at a failed sign-in.
+
 ### Planned
 - Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 

@@ -278,6 +278,7 @@ function AuditRow({ e }: { e: AuditView }) {
       <button
         type="button"
         aria-expanded={open}
+        data-track-name={`Audit entry #${e.id}`}
         onClick={() => setOpen(!open)}
         className="hover:bg-muted/50 flex w-full items-start gap-3 px-3 py-2 text-left text-sm"
       >

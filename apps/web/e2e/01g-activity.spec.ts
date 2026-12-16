@@ -84,6 +84,16 @@ test("Activity: audit diff, request drill-down, live logs with Pause", async ({ 
   const interaction = page.getByTestId("log-row").filter({ hasText: 'Clicked "Pause"' }).first();
   await expect(interaction).toHaveAttribute("data-category", "interaction");
   await expect(interaction).toContainText("admin");
+  // Click names: the nav label once (not its screen-reader twin too), and an audit row by its
+  // short name rather than its whole text.
+  await page.getByLabel("Category").selectOption("interaction");
+  await expect(
+    page.getByTestId("log-row").filter({ hasText: /Clicked "Activity" \(link\) on \/settings/ }),
+  ).toHaveCount(1);
+  await expect(
+    page.getByTestId("log-row").filter({ hasText: /Clicked "Audit entry #\d+" \(button\)/ }),
+  ).toHaveCount(1);
+  await expect(page.getByTestId("log-row").filter({ hasText: "ActivityActivity" })).toHaveCount(0);
 
   // Put the setting back so later specs see defaults.
   await page.request.put("/api/settings/logs.retentionDays", {

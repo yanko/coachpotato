@@ -156,8 +156,25 @@ export function trackNavigation(from: string | undefined, to: string): void {
 const CLICKABLE =
   'button, a[href], [role="tab"], [role="menuitem"], [role="option"], [role="radio"], [role="switch"], [role="checkbox"], summary';
 
-/** The accessible name of a clicked control: never a value the user typed. */
+/**
+ * Visible text, word-separated: text in elements that aren't displayed (a label shown only on
+ * wide screens, its screen-reader twin on narrow ones) is skipped, so "Activity" isn't logged as
+ * "ActivityActivity".
+ */
+function visibleText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+  if (!(node instanceof Element)) return "";
+  if (node.checkVisibility && !node.checkVisibility()) return "";
+  return Array.from(node.childNodes, visibleText).join(" ");
+}
+
+/**
+ * The name of a clicked control: never a value the user typed. `data-track-name` overrides it
+ * where the visible text is a whole row of content (audit and log rows).
+ */
 export function accessibleName(el: Element): string {
+  const track = el.getAttribute("data-track-name");
+  if (track) return track;
   const label = el.getAttribute("aria-label");
   if (label) return label;
   const by = el.getAttribute("aria-labelledby");
@@ -169,7 +186,7 @@ export function accessibleName(el: Element): string {
       .trim();
     if (t) return t;
   }
-  return (el.textContent ?? "").replace(/\s+/g, " ").trim() || el.getAttribute("title") || "";
+  return visibleText(el).replace(/\s+/g, " ").trim() || el.getAttribute("title") || "";
 }
 
 function kindOf(el: Element): string {

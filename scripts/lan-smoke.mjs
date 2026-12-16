@@ -11,13 +11,15 @@
  * creates the first admin through the API, then expects the login page.
  *
  * Checks: no CSP `upgrade-insecure-requests` and no HSTS on the page; every JS/CSS asset loads
- * over plain http from the same origin; no failed requests; the login page renders; Swagger UI
+ * over plain http from the same origin; no failed requests (a cancelled request counts only if
+ * its URL never loaded; see lan-smoke-requests.mjs); the login page renders; Swagger UI
  * (/api/docs) renders. Cross-platform: plain Node + the Playwright already in apps/web.
  */
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { judgeRequests } from "./lan-smoke-requests.mjs";
 
 const root = join(import.meta.dirname, "..");
 const { values: opt } = parseArgs({
@@ -70,11 +72,15 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   const failed = [];
+  const responses = [];
   const assets = [];
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("requestfailed", (r) => failed.push(`${r.url()} (${r.failure()?.errorText})`));
+  page.on("requestfailed", (r) =>
+    failed.push({ url: r.url(), error: r.failure()?.errorText ?? "unknown" }),
+  );
   page.on("response", (r) => {
+    responses.push({ url: r.url(), status: r.status() });
     if (/\.(js|css)(\?|$)/.test(r.url())) assets.push({ url: r.url(), status: r.status() });
   });
   const res = await page.goto(`${origin}/`, { waitUntil: "load" });
@@ -97,7 +103,14 @@ try {
     js.length > 0 && assets.every((a) => a.url.startsWith(`${origin}/`) && a.status === 200),
     assets.map((a) => `${a.status} ${a.url}`).join(", ") || "no JS/CSS requests",
   );
-  check("no failed requests", failed.length === 0, failed.join("; "));
+  const verdict = judgeRequests(responses, failed);
+  check(
+    "no failed requests",
+    verdict.ok,
+    [...verdict.problems, ...verdict.ignored.map((l) => `ignored, loaded with 200 too: ${l}`)].join(
+      "; ",
+    ),
+  );
   // Plain http on a LAN address is not a secure context: APIs such as crypto.randomUUID are
   // missing there, and a call at start-up leaves a blank page.
   check(
@@ -108,17 +121,15 @@ try {
 
   // Swagger UI ships its own CSP (also without upgrade-insecure-requests).
   const docsFailed = failed.length;
+  const docsResponses = responses.length;
   await page.goto(`${origin}/api/docs`, { waitUntil: "load" });
   let docs = false;
   try {
     await page.locator(".swagger-ui .info").waitFor({ state: "visible", timeout: 30_000 });
     docs = true;
   } catch {}
-  check(
-    "API docs (/api/docs) render",
-    docs && failed.length === docsFailed,
-    failed.slice(docsFailed).join("; "),
-  );
+  const docsVerdict = judgeRequests(responses.slice(docsResponses), failed.slice(docsFailed));
+  check("API docs (/api/docs) render", docs && docsVerdict.ok, docsVerdict.problems.join("; "));
 } finally {
   await browser.close();
 }

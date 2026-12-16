@@ -102,6 +102,7 @@ export function actorText(r: Pick<AuditRowLike, "actorType" | "actorName">): str
 export function describeAudit(
   r: AuditRowLike,
   users: ReadonlyMap<string, string> = new Map(),
+  sensors: ReadonlyMap<string, string> = new Map(),
 ): string {
   if (r.action === "import.dry_run") {
     let files: string[] = [];
@@ -143,7 +144,7 @@ export function describeAudit(
     case "auth.password_reset":
       return `${who} set a new password with a reset link.`;
     case "auth.reset_admin_password":
-      return `${who} reset an admin password from the command line.`;
+      return `${who} reset the password of ${q(a.username ?? userName(r.entityId))}${r.actorName === "cli" ? "" : " from the command line"}.`;
     case "import.commit": {
       const what = `${str(a.filename)}${a.granularity ? ` (${str(a.granularity)})` : ""}`;
       return `${who} imported ${what}${a.summary ? `: ${str(a.summary)}` : "."}`;
@@ -159,7 +160,7 @@ export function describeAudit(
     case "sensor.update":
       return `${who} changed the settings of sensor ${str(a.name ?? b.name ?? r.entityId)}.`;
     case "sensor.clock.apply":
-      return `${who} changed the clock of sensor ${str(r.entityId)}.`;
+      return `${who} changed the clock of ${r.entityId ? (sensors.get(r.entityId) ?? `sensor #${r.entityId}`) : "a sensor"}.`;
     case "setting.update":
       return `${who} changed setting ${str(r.entityId)} from ${str(b.value)} to ${str(a.value)}.`;
     case "setting.reset":
@@ -279,6 +280,11 @@ export function queryAudit(db: Db, f: AuditQuery) {
       }[]
     ).map((u) => [String(u.id), u.username]),
   );
+  const sensors = new Map(
+    (
+      db.$client.prepare("SELECT id, name FROM sensors").all() as { id: number; name: string }[]
+    ).map((s) => [String(s.id), s.name]),
+  );
   return {
     entries: page.map((r) => ({
       ...r,
@@ -286,18 +292,21 @@ export function queryAudit(db: Db, f: AuditQuery) {
       after: parse(r.afterJson),
       category: auditCategory(r.action),
       outcome: auditOutcome(r.action, r.statusCode),
-      sentence: describeAudit(r, users),
+      sentence: describeAudit(r, users, sensors),
     })),
     next: more ? (page.at(-1)?.id ?? null) : null,
   };
 }
 
-/** Everyone who appears as an actor (for the user filter). */
+/**
+ * Accounts and system actors (for the user filter). A failed sign-in records the name that was
+ * typed as an anonymous actor; that's not an account, so it isn't offered here.
+ */
 export function auditActors(db: Db): string[] {
   return (
     db.$client
       .prepare(
-        "SELECT DISTINCT actor_name AS n FROM audit_log WHERE actor_name IS NOT NULL ORDER BY n",
+        "SELECT DISTINCT actor_name AS n FROM audit_log WHERE actor_name IS NOT NULL AND actor_type <> 'anonymous' ORDER BY n",
       )
       .all() as { n: string }[]
   ).map((r) => r.n);

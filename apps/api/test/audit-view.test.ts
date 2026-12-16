@@ -97,6 +97,26 @@ describe("AUD-2 sentences, categories, outcomes", () => {
     expect(
       describeAudit(row("auth.reset_preview", { actorType: "anonymous", actorName: null })),
     ).toBe("Someone not signed in opened a password-reset link.");
+    expect(
+      describeAudit(
+        row("auth.reset_admin_password", {
+          actorType: "system",
+          actorName: "cli",
+          entityId: "1",
+          afterJson: '{"username":"yanko"}',
+        }),
+      ),
+    ).toBe("The command line reset the password of “yanko”.");
+    expect(
+      describeAudit(
+        row("sensor.clock.apply", { entityType: "sensor", entityId: "1" }),
+        new Map(),
+        new Map([["1", "Efergy 000000"]]),
+      ),
+    ).toBe("admin changed the clock of Efergy 000000.");
+    expect(describeAudit(row("sensor.clock.apply", { entityId: "9" }))).toBe(
+      "admin changed the clock of sensor #9.",
+    );
     expect(auditCategory("auth.login")).toBe("sign-in");
     expect(auditCategory("override.create")).toBe("settings");
     expect(auditCategory("data.rebuild")).toBe("maintenance");
@@ -114,6 +134,12 @@ describe("AUD-2 sentences, categories, outcomes", () => {
       url: "/api/auth/login",
       payload: { username: "admin", password: "wrong password!" },
     });
+    // A typed name that isn't an account.
+    await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { username: "mallory", password: "wrong password!" },
+    });
     await upload(app, admin, [{ name: "DD.CSV", bytes: fixture("DD.CSV") }]);
     await app.inject({
       method: "PUT",
@@ -126,6 +152,9 @@ describe("AUD-2 sentences, categories, outcomes", () => {
 
     const all = await get("limit=100");
     expect(all.actors).toContain("admin");
+    // Failed sign-ins don't put typed names in the user filter.
+    expect(all.actors).not.toContain("mallory");
+    expect((await get("q=mallory")).entries[0].sentence).toBe("Failed sign-in for “mallory”.");
     expect(all.entries[0]).toMatchObject({
       action: "setting.update",
       category: "settings",
@@ -137,10 +166,14 @@ describe("AUD-2 sentences, categories, outcomes", () => {
     const signIn = await get("category=sign-in");
     expect(signIn.entries.map((e: { action: string }) => e.action)).toEqual([
       "auth.login_failed",
+      "auth.login_failed",
       "auth.setup_admin",
     ]);
     const refused = await get("outcome=refused");
-    expect(refused.entries.map((e: { action: string }) => e.action)).toEqual(["auth.login_failed"]);
+    expect(refused.entries.map((e: { action: string }) => e.action)).toEqual([
+      "auth.login_failed",
+      "auth.login_failed",
+    ]);
     expect((await get("category=imports")).entries[0].sentence).toMatch(
       /^admin imported DD\.CSV \(day\): Added 30 days/,
     );

@@ -62,6 +62,13 @@ test("invite a viewer: read-only UI, API refuses writes, reset link, disable", a
   await expect(vera.getByRole("tab", { name: /Backups|Maintenance/ })).toHaveCount(0);
   await vera.goto("/users");
   await expect(vera).toHaveURL(/\/$/);
+  // Activity (audit and logs) is admin-only: no nav entry, a 403 notice, and the API refuses.
+  await expect(nav.getByRole("link", { name: "Activity" })).toHaveCount(0);
+  await vera.goto("/activity/logs");
+  await expect(vera.getByTestId("activity-forbidden")).toContainText("403");
+  for (const url of ["/api/audit", "/api/logs", "/api/logs/export"]) {
+    expect((await vera.request.get(url)).status(), url).toBe(403);
+  }
 
   // The API enforces it regardless of the UI.
   const me = await (await vera.request.get("/api/auth/me")).json();

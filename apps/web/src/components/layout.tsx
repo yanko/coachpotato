@@ -11,6 +11,7 @@ import {
   Monitor,
   Moon,
   Receipt,
+  ScrollText,
   Settings,
   SlidersHorizontal,
   Sun,
@@ -41,6 +42,7 @@ const NAV = [
   { to: "/glossary", label: "Glossary", icon: BookOpen },
   { to: "/settings", label: "Settings", icon: Settings },
   { to: "/users", label: "Users", icon: Users, admin: true },
+  { to: "/activity", label: "Activity", icon: ScrollText, admin: true },
 ] as const;
 
 /** The global data layer; every chart and total follows it (Data Health excepted). */
@@ -106,7 +108,7 @@ export function AppLayout() {
           </Link>
           <nav
             aria-label="Main"
-            className="order-last -mx-1 flex w-full justify-between gap-0.5 overflow-x-auto px-1 sm:justify-start"
+            className="order-last -mx-1 flex w-full justify-between gap-0.5 overflow-x-auto px-1 sm:justify-start md:flex-wrap md:overflow-visible"
           >
             {NAV.filter((n) => !("admin" in n) || isAdmin).map(({ to, label, icon: Icon }) => (
               <Link

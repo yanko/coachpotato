@@ -175,7 +175,11 @@ export interface BuildOptions {
 
 /** Requests kept off the Logs page (they still reach stdout): the log routes and health checks. */
 const QUIET_ROUTE = (url: string | undefined) =>
-  !!url && (url.startsWith("/api/logs") || url === "/api/health");
+  !url ||
+  url.startsWith("/api/logs") ||
+  url === "/api/health" ||
+  // Static files (the SPA's JS, CSS, icons): stdout only.
+  !url.startsWith("/api/");
 
 const PINO_LEVEL = (n: number) =>
   n >= 50 ? "error" : n >= 40 ? "warn" : n >= 30 ? "info" : "debug";

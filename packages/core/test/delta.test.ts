@@ -78,4 +78,16 @@ describe("ING-10 import delta", () => {
     const first = previewDelta("s", "hour", new Map(), new Map([["x", [1]]]));
     expect(first.rangeAfter).toEqual({ start: "x", end: "x" });
   });
+
+  it("shows a meter's UTC key as Toronto time", () => {
+    const d = computeDelta(
+      "meter",
+      "hour",
+      new Map(),
+      new Map([["2026-05-01T03:00:00.000Z", 1]]),
+      0,
+      0,
+    );
+    expect(describeDelta(d)).toContain("data now runs through 2026-04-30 23:00 (Toronto)");
+  });
 });

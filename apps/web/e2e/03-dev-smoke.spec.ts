@@ -18,6 +18,8 @@ const PAGES = [
   "/guide",
   "/settings",
   "/users",
+  "/activity/audit",
+  "/activity/logs",
   "/account",
   "/glossary",
   "/settings?tab=sensors",

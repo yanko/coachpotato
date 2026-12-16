@@ -22,6 +22,8 @@ const PAGES = [
   ["settings-backups", "/settings?tab=backups"],
   ["coach", "/coach"],
   ["users", "/users"],
+  ["activity-audit", "/activity/audit"],
+  ["activity-logs", "/activity/logs"],
   ["account", "/account"],
   ["glossary", "/glossary"],
 ] as const;

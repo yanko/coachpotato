@@ -12,6 +12,7 @@ import { AppLayout } from "./components/layout";
 import { isUnavailable, ServerUnavailable } from "./components/server-status";
 import { q, queryClient } from "./lib/queries";
 import { AccountPage } from "./pages/account";
+import { ActivityPage } from "./pages/activity";
 import { AdjustmentsPage } from "./pages/adjustments";
 import { CoachPage } from "./pages/coach";
 import { CostsPage } from "./pages/costs";
@@ -141,6 +142,29 @@ const usersRoute = createRoute({
   },
   component: UsersPage,
 });
+// Activity (admin). A non-admin sees a 403 notice rather than a redirect, so a shared link
+// explains itself; the API refuses them anyway.
+const activityRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/activity",
+  beforeLoad: () => {
+    throw redirect({ to: "/activity/audit" });
+  },
+});
+const activityAuditRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/activity/audit",
+  component: () => <ActivityPage tab="audit" />,
+});
+const activityLogsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/activity/logs",
+  validateSearch: z.object({ requestId: z.uuid().optional().catch(undefined) }),
+  component: function ActivityLogs() {
+    const { requestId } = activityLogsRoute.useSearch();
+    return <ActivityPage tab="logs" requestId={requestId} />;
+  },
+});
 const accountRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/account",
@@ -174,6 +198,9 @@ export const routeTree = rootRoute.addChildren([
     glossaryRoute,
     settingsRoute,
     usersRoute,
+    activityRoute,
+    activityAuditRoute,
+    activityLogsRoute,
     accountRoute,
   ]),
 ]);

@@ -19,6 +19,9 @@ describe("ING-7 inbox watcher", () => {
     writeFileSync(join(inboxDir, "notes.txt"), "not data");
     writeFileSync(join(inboxDir, "broken.csv"), "this is not an efergy export");
     writeFileSync(join(inboxDir, ".partial"), "ignored dotfile");
+    // A browser saving straight into the share: the temporary file waits for its rename.
+    writeFileSync(join(inboxDir, "Unconfirmed 123.crdownload"), "half a download");
+    writeFileSync(join(inboxDir, "usage.xml.part"), "half a download");
 
     const out = await w.scan(new Date("2026-12-14T12:00:00Z"));
     expect(out.map((o) => [o.file, o.error === undefined]).sort()).toEqual([
@@ -38,6 +41,8 @@ describe("ING-7 inbox watcher", () => {
     ]);
     expect(existsSync(join(inboxDir, "failed", "notes.txt.log"))).toBe(true);
     expect(existsSync(join(inboxDir, "failed", "broken.csv.log"))).toBe(true);
+    expect(existsSync(join(inboxDir, "Unconfirmed 123.crdownload"))).toBe(true);
+    expect(existsSync(join(inboxDir, "usage.xml.part"))).toBe(true);
     expect(existsSync(join(inboxDir, ".partial"))).toBe(true);
 
     const actions = db.$client

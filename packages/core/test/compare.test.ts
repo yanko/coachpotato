@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type DayKwh, recentChange } from "../src/analytics/compare.ts";
+import { type DayKwh, meterDataStale, recentChange } from "../src/analytics/compare.ts";
 
 const day = (i: number, kwh: number | null, includedHours = 24): DayKwh => ({
   date: `2026-01-${String(i + 1).padStart(2, "0")}`,
@@ -41,5 +41,24 @@ describe("recentChange", () => {
     expect(recentChange([day(0, 1), day(1, 1), day(2, 1)], 2)).toBeNull();
     expect(recentChange([day(0, 1)], 0)).toBeNull();
     expect(recentChange([day(0, 0), day(1, 4)], 1)?.change).toBeNull();
+  });
+});
+
+describe("meterDataStale", () => {
+  const last = "2026-04-30T03:00:00Z"; // the hour ends at 04:00Z
+  const end = Date.parse("2026-04-30T04:00:00Z");
+  const day = 86_400_000;
+  it("is fresh up to and including 35 days after the last hour ends", () => {
+    expect(meterDataStale(last, end)).toBe(false);
+    expect(meterDataStale(last, end + 35 * day)).toBe(false);
+  });
+  it("is stale after 35 days", () => {
+    expect(meterDataStale(last, end + 35 * day + 1)).toBe(true);
+  });
+  it("takes another limit", () => {
+    expect(meterDataStale(last, end + 8 * day, 7)).toBe(true);
+  });
+  it("treats an unreadable time as not stale", () => {
+    expect(meterDataStale("not a time", end)).toBe(false);
   });
 });

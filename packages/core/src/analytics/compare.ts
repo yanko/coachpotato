@@ -67,3 +67,17 @@ export function recentChange(
       : (current.avgDailyKwh - previous.avgDailyKwh) / previous.avgDailyKwh;
   return { days: window, current, previous, change };
 }
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Whether the utility meter's data is stale: its last hour ended more than `maxDays` days before
+ * `nowMs`. Plain instant arithmetic (no calendar or DST logic). The dashboard uses it to remind
+ * the user to download a new Green Button file; Hydro One lets you download up to 24 months.
+ */
+export function meterDataStale(lastHourStartUtc: string, nowMs: number, maxDays = 35): boolean {
+  const end = Date.parse(lastHourStartUtc) + HOUR_MS;
+  if (Number.isNaN(end)) return false;
+  return nowMs - end > maxDays * DAY_MS;
+}

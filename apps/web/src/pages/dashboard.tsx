@@ -1,8 +1,8 @@
-import { recentChange } from "@coachpotato/core/compare";
+import { meterDataStale, recentChange } from "@coachpotato/core/compare";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
-import { useMemo } from "react";
+import { ArrowRight, CalendarClock, X } from "lucide-react";
+import { useMemo, useState } from "react";
 import { ActualBills } from "@/components/bills";
 import { ChartCard } from "@/components/charts/ChartCard";
 import { DailyChart, PLAN_NAMES, SwatchHatch, SwatchInline } from "@/components/charts/charts";
@@ -12,6 +12,7 @@ import { HealthSummary } from "@/components/health-summary";
 import { InfoTip } from "@/components/info-tip";
 import { DeltaBadge, Kpi, KpiSkeleton } from "@/components/kpi";
 import { PageHeader } from "@/components/layout";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { OverviewResponse } from "@/lib/api";
@@ -24,6 +25,7 @@ import {
   fmtNum2,
   fmtPct,
   fmtToronto,
+  fmtTorontoDate,
   fmtW,
   fmtWhen,
 } from "@/lib/format";
@@ -68,6 +70,7 @@ export function DashboardPage() {
           </>
         }
       />
+      <StaleMeterBanner lastHourUtc={o.data.dataThrough?.meter?.startUtc} />
       <DataThrough through={o.data.dataThrough} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
@@ -214,6 +217,45 @@ export function DashboardPage() {
         <DailyChart days={days} />
       </ChartCard>
     </>
+  );
+}
+
+const STALE_KEY = "coachpotato-stale-meter-dismissed";
+
+/**
+ * A reminder when the Hydro One meter data is over 35 days old. Dismissing it hides it for this
+ * data date only: it comes back when a newer file still leaves the data stale.
+ */
+function StaleMeterBanner({ lastHourUtc }: { lastHourUtc: string | undefined }) {
+  const [dismissed, setDismissed] = useState(() => localStorage.getItem(STALE_KEY));
+  if (!lastHourUtc || dismissed === lastHourUtc || !meterDataStale(lastHourUtc, Date.now()))
+    return null;
+  const dismiss = () => {
+    localStorage.setItem(STALE_KEY, lastHourUtc);
+    setDismissed(lastHourUtc);
+  };
+  return (
+    <Alert variant="warning" className="mb-4 pr-12" data-testid="stale-meter-banner">
+      <CalendarClock />
+      <AlertDescription className="text-foreground">
+        <p>
+          Hydro One meter data ends {fmtTorontoDate(lastHourUtc)} — download a new Green Button file
+          (up to 24 months) and drop it into the inbox.{" "}
+          <Link to="/guide" className="underline underline-offset-4">
+            How to download
+          </Link>
+        </p>
+      </AlertDescription>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="absolute top-2 right-2 size-8"
+        aria-label="Dismiss until new meter data"
+        onClick={dismiss}
+      >
+        <X />
+      </Button>
+    </Alert>
   );
 }
 

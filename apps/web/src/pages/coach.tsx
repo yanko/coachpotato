@@ -166,8 +166,10 @@ function Statement({
         </CardDescription>
       </CardHeader>
       <CardContent className="overflow-x-auto">
+        {/* Fits a 1360 px window with the sidebar open: each period's $ and % sit under its
+            kWh, and headers may wrap. Narrower screens still scroll inside the card. */}
         <table
-          className="w-full min-w-[72rem] text-sm whitespace-nowrap tabular-nums [&_td]:px-2 [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th]:px-2 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0"
+          className="w-full min-w-[52rem] text-sm tabular-nums [&_td]:px-2 [&_td:not(:first-child)]:whitespace-nowrap [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th]:px-2 [&_th]:align-bottom [&_th:first-child]:pl-0 [&_th:last-child]:pr-0"
           aria-label="Coach-house statement"
         >
           <thead>
@@ -176,7 +178,8 @@ function Statement({
               <th className="py-2 text-right font-normal">kWh</th>
               {PERIODS.map(([k, n]) => (
                 <th key={k} className="py-2 text-right font-normal">
-                  {n} kWh · $ · %
+                  {n}
+                  <span className="block">kWh · $ · %</span>
                 </th>
               ))}
               <th className="py-2 text-right font-normal">
@@ -207,7 +210,7 @@ function Statement({
                 key={r.key}
                 className={r.key === "total" ? "border-t-2 font-semibold" : "border-t"}
               >
-                <td className="py-1.5">
+                <td className="py-1.5 align-top">
                   {rowLabel(r, by)}{" "}
                   {r.estimated ? (
                     <Badge
@@ -221,8 +224,11 @@ function Statement({
                 <td className="py-1.5 text-right">{fmtNum2(r.coachKwh)}</td>
                 {PERIODS.map(([k]) => (
                   <td key={k} className="py-1.5 text-right">
-                    {fmtNum2(r.byPeriod[k].kwh)} · {fmtCad(r.byPeriod[k].allInCad)} ·{" "}
-                    {r.coachKwh ? fmtPct(r.byPeriod[k].kwh / r.coachKwh) : "—"}
+                    {fmtNum2(r.byPeriod[k].kwh)}
+                    <span className="text-muted-foreground block text-xs">
+                      {fmtCad(r.byPeriod[k].allInCad)} ·{" "}
+                      {r.coachKwh ? fmtPct(r.byPeriod[k].kwh / r.coachKwh) : "—"}
+                    </span>
                   </td>
                 ))}
                 <td className="py-1.5 text-right">{fmtCad(r.energyCad)}</td>
@@ -232,9 +238,14 @@ function Statement({
                 <td className="py-1.5 text-right">{fmtCad(r.usageAllInCad)}</td>
                 {showFixed ? (
                   <td className="py-1.5 text-right">
-                    {r.fixedChargeCad === null
-                      ? `${fmtCad(r.fixedChargeAccountCad)} (not split)`
-                      : fmtCad(r.fixedChargeCad)}
+                    {r.fixedChargeCad === null ? (
+                      <>
+                        {fmtCad(r.fixedChargeAccountCad)}
+                        <span className="text-muted-foreground block text-xs">not split</span>
+                      </>
+                    ) : (
+                      fmtCad(r.fixedChargeCad)
+                    )}
                   </td>
                 ) : null}
               </tr>

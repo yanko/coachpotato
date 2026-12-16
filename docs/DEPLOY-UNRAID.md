@@ -11,7 +11,7 @@ Tags:
 ## 1. First install
 
 ### 1.1 Shares (once)
-1. **Shares → Add Share**, name it `coachpotato-inbox`. This is the watched folder: Efergy CSVs and Green Button XML files copied here are imported automatically (then moved to `processed/` or `failed/`). Export it over SMB if you want to drop files from a PC.
+1. **Shares → Add Share**, name it `coachpotato-inbox`. This is the watched folder: Efergy CSVs and Green Button XML files copied here are imported automatically (then moved to `processed/` or `failed/`). To drop files from a Mac or PC, or have the browser save downloads straight into it, see [1.5](#15-map-the-inbox-share-on-a-mac-or-pc).
 2. Recommended: a share for the **second backup copy** on a different device from `appdata` (see [section 5](#5-why-a-second-backup-copy-on-another-share)), e.g. `backups`.
 
 `appdata` already exists on a standard Unraid install.
@@ -47,6 +47,41 @@ Either:
 2. The setup page asks for an **admin** username and password. There's no default account.
 3. Import data: **Imports** → drop `HH.CSV`, `DD.CSV`, `MM.CSV` from the E-Max USB stick (and the Hydro One Green Button XML if you have it), or copy them into the inbox share.
 4. **Settings → Backups**: check that nightly backups are on and, if you mapped a backup copy folder, that the page says "New backups are also copied to /backup-copy".
+
+### 1.5 Map the inbox share on a Mac or PC
+Once the share is mapped, you can save Hydro One's Green Button file straight into it. The dashboard reminds you when the meter data is more than 35 days old; one download covers up to 24 months, and files that overlap what's already imported merge without duplicates.
+
+In the examples, `tower` is the server's name (Unraid's default) and `192.0.2.10` stands for its address; use your own.
+
+**On Unraid (once)**
+1. **Users → Add User**: a user for file access, e.g. `coachpotato`, with a password. Windows 11 refuses guest access to shares, so use a user rather than a public share.
+2. **Shares → `coachpotato-inbox` → SMB Security Settings**: *Export* **Yes**, *Security* **Private**, and give that user **Read/Write**. Apply.
+
+**Mac**
+1. Finder → **Go → Connect to Server** (⌘K), enter `smb://tower/coachpotato-inbox` (or `smb://192.0.2.10/coachpotato-inbox`) → **Connect**.
+2. Sign in as the user from step 1 and tick **Remember this password in my keychain**. The share appears in Finder under *Locations* and at `/Volumes/coachpotato-inbox`.
+3. To mount it at every login: **System Settings → General → Login Items & Extensions → Open at Login → +**, then pick the share.
+
+**Windows**
+1. File Explorer → **This PC** → **⋯ → Map network drive**.
+2. Pick a drive letter (e.g. `I:`), folder `\\tower\coachpotato-inbox` (or `\\192.0.2.10\coachpotato-inbox`).
+3. Tick **Reconnect at sign-in** and **Connect using different credentials** → **Finish**, then sign in as the user from step 1 and tick **Remember my credentials**.
+
+**Save downloads straight into the inbox**
+
+Either make the share the download folder, or have the browser ask each time and pick the share for the Hydro One file (recommended, so other downloads don't land in the inbox):
+
+| Browser | Setting |
+|---|---|
+| Safari | **Settings → General → File download location**: *Ask for each download*, or *Other…* → the share |
+| Chrome | **Settings → Downloads**: turn on *Ask where to save each file before downloading*, or **Location → Change** → the share |
+| Edge | **Settings → Downloads**: turn on *Ask me what to do with each download*, or **Location → Change** → the share |
+| Firefox | **Settings → General → Files and Applications**: *Always ask you where to save files*, or *Save files to* → the share |
+
+Notes:
+- Files still downloading (`.crdownload`, `.part`, `.download`, `.tmp`) are left alone. The inbox imports a file once it has stopped changing, then moves it to `processed/` (or `failed/`, with a `.log` that says why). The result also shows on **Imports**.
+- The inbox takes `.csv`, `.xlsx` and `.xml`. If a download arrives as a `.zip`, unzip it into the share. A customer-information file (name, address, account) is refused, not stored, and moved to `failed/`.
+- Nothing in the share is deleted: clear out `processed/` whenever you like (the app keeps its own copy of every imported file in `/config`).
 
 ---
 

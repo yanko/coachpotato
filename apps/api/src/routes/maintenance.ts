@@ -6,7 +6,7 @@ import { createReadStream, readFileSync } from "node:fs";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { audit, auditContext, requireAdmin } from "../app.ts";
+import { ACCESS, audit, auditContext } from "../app.ts";
 import {
   backupPath,
   createBackup,
@@ -30,21 +30,20 @@ const Confirm = z.object({ confirm: z.literal(true, { message: "Confirm the acti
 
 export const maintenanceRoutes: FastifyPluginAsyncZod = async (app) => {
   const ctx = app.ops;
-  app.addHook("preHandler", requireAdmin);
 
-  app.get("/api/maintenance", async () => ({
+  app.get("/api/maintenance", { ...ACCESS.admin }, async () => ({
     info: maintenanceInfo(ctx),
     backups: listBackups(ctx),
   }));
 
-  app.post("/api/backups", async (req, reply) => {
+  app.post("/api/backups", { ...ACCESS.admin }, async (req, reply) => {
     const b = createBackup(ctx, "manual", auditContext(req));
     return reply.code(201).send(b);
   });
 
   app.get(
     "/api/backups/:name/download",
-    { schema: { params: z.object({ name: z.string().max(200) }) } },
+    { ...ACCESS.admin, schema: { params: z.object({ name: z.string().max(200) }) } },
     async (req, reply) => {
       try {
         const p = backupPath(ctx, req.params.name);
@@ -62,7 +61,7 @@ export const maintenanceRoutes: FastifyPluginAsyncZod = async (app) => {
   /** Restore one of the backups in the backups folder. */
   app.post(
     "/api/backups/:name/restore",
-    { schema: { params: z.object({ name: z.string().max(200) }), body: Confirm } },
+    { ...ACCESS.admin, schema: { params: z.object({ name: z.string().max(200) }), body: Confirm } },
     async (req, reply) => {
       try {
         const bytes = readFileSync(backupPath(ctx, req.params.name));
@@ -77,6 +76,7 @@ export const maintenanceRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post(
     "/api/backups/restore-upload",
     {
+      ...ACCESS.admin,
       schema: {
         querystring: z.object({ confirm: z.literal("true", { message: "Confirm the action" }) }),
       },
@@ -94,17 +94,21 @@ export const maintenanceRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   );
 
-  app.post("/api/maintenance/rebuild", { schema: { body: Confirm } }, async (req, reply) => {
-    try {
-      return await rebuildFromRaw(ctx, auditContext(req));
-    } catch (e) {
-      return refuse(req, reply, "data.rebuild_rejected", e);
-    }
-  });
+  app.post(
+    "/api/maintenance/rebuild",
+    { ...ACCESS.editor, schema: { body: Confirm } },
+    async (req, reply) => {
+      try {
+        return await rebuildFromRaw(ctx, auditContext(req));
+      } catch (e) {
+        return refuse(req, reply, "data.rebuild_rejected", e);
+      }
+    },
+  );
 
   app.post(
     "/api/maintenance/factory-reset",
-    { schema: { body: z.object({ confirm: z.string().max(100) }) } },
+    { ...ACCESS.admin, schema: { body: z.object({ confirm: z.string().max(100) }) } },
     async (req, reply) => {
       try {
         const r = factoryReset(ctx, req.body.confirm, auditContext(req));

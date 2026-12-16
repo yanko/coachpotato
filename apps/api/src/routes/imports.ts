@@ -2,7 +2,7 @@
 import { desc } from "drizzle-orm";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { audit, auditContext, requireAdmin } from "../app.ts";
+import { ACCESS, audit, auditContext } from "../app.ts";
 import { sourceFiles } from "../db/schema.ts";
 import { type ImportResult, importFile } from "../ingest/index.ts";
 
@@ -20,7 +20,7 @@ export const importRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post(
     "/api/imports",
-    { schema: { querystring: Query }, preHandler: requireAdmin },
+    { ...ACCESS.editor, schema: { querystring: Query } },
     async (req, reply) => {
       if (!req.isMultipart())
         return reply.code(415).send({ error: "Send files as multipart/form-data" });
@@ -51,7 +51,7 @@ export const importRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   );
 
-  app.get("/api/imports", { preHandler: requireAdmin }, async () => ({
+  app.get("/api/imports", { ...ACCESS.viewer }, async () => ({
     files: db
       .select()
       .from(sourceFiles)

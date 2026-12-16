@@ -1,17 +1,17 @@
 /** Coach-house statement on a shared meter (SPEC §4.5). Read-only; settings change it. */
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { requireAdmin } from "../app.ts";
+import { ACCESS } from "../app.ts";
 import { coachReport } from "../coach.ts";
 
 const isoDate = z.iso.date();
 
 export const coachRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db } = app;
-  app.addHook("preHandler", requireAdmin);
   app.get(
     "/api/coach",
     {
+      ...ACCESS.viewer,
       schema: {
         querystring: z.object({
           sensor: z.coerce.number().int().positive().optional(),

@@ -20,6 +20,11 @@
       "tag": "0003_green_button_bills",
       "when": 1797306428650,
       "sha256": "74d92ec2dbaa5347aeb077254804b6a56859f793c2fb718dbda5944176c81a39"
+    },
+    {
+      "tag": "0004_auth3_invites_resets",
+      "when": 1797378472441,
+      "sha256": "eeaedb99900b958691ab3ba555cc790e8f619dffcf0b3e33333bdd843524e627"
     }
   ]
 }

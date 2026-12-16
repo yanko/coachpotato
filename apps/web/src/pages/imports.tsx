@@ -7,8 +7,10 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { fmtInt } from "@/lib/format";
 import { q } from "@/lib/queries";
+import { useCan } from "@/lib/role";
 
 export function ImportsPage() {
+  const canImport = useCan("editor");
   const files = useQuery(q.imports());
   const inbox = useQuery(q.inbox());
   return (
@@ -17,14 +19,16 @@ export function ImportsPage() {
         title="Imports"
         description="Upload exports by hand, or drop them into the inbox folder for automatic import."
       />
-      <Card>
-        <CardHeader>
-          <CardTitle>Upload</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ImportPanel />
-        </CardContent>
-      </Card>
+      {canImport ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Upload</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ImportPanel />
+          </CardContent>
+        </Card>
+      ) : null}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="min-w-0 lg:col-span-2">

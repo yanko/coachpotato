@@ -21,6 +21,8 @@ const PAGES = [
   ["settings-holidays", "/settings?tab=holidays"],
   ["settings-backups", "/settings?tab=backups"],
   ["coach", "/coach"],
+  ["users", "/users"],
+  ["account", "/account"],
 ] as const;
 
 async function signIn(page: Page) {

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import Database from "better-sqlite3";
 import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
+import { verifyAudit, writeAudit } from "../src/audit.ts";
 import { MIGRATIONS_DIR, MigrationError, openDb } from "../src/db/index.ts";
 import { readJournal } from "../src/db/premigrate.ts";
 import { tempDir } from "./helpers.ts";
@@ -116,5 +117,73 @@ describe("pre-migration backup", () => {
         .n,
     ).toBe(lock.migrations.length);
     db.$client.close();
+  });
+});
+
+/** The migrations as a release shipped them: the journal cut at `lastTag`. */
+function migrationsUpTo(lastTag: string) {
+  const dir = join(tempDir(), "drizzle");
+  cpSync(MIGRATIONS_DIR, dir, { recursive: true });
+  const journalFile = join(dir, "meta", "_journal.json");
+  const j = JSON.parse(readFileSync(journalFile, "utf8"));
+  const cut = j.entries.findIndex((e: { tag: string }) => e.tag === lastTag);
+  j.entries = j.entries.slice(0, cut + 1);
+  writeFileSync(journalFile, JSON.stringify(j));
+  return dir;
+}
+
+describe("AUTH-3 migration 0004 on a v0.1.x database", () => {
+  it("backs up first, only adds tables, and keeps every row", () => {
+    const dir = tempDir();
+    const file = join(dir, "coachpotato.db");
+    const old = openDb(file, { migrationsFolder: migrationsUpTo("0003_green_button_bills") });
+    const now = new Date().toISOString();
+    old.$client
+      .prepare(
+        "INSERT INTO users (username, password_hash, role, created_at) VALUES ('admin', 'x', 'admin', ?)",
+      )
+      .run(now);
+    old.$client
+      .prepare(
+        "INSERT INTO sessions (id_hash, user_id, csrf_token, created_at, expires_at, last_seen_at) VALUES ('h', 1, 'c', ?, '2999-01-01', ?)",
+      )
+      .run(now, now);
+    writeAudit(old, { actor: { type: "system", name: "test" }, action: "test.before" });
+    const schemaOf = (d: Database.Database) =>
+      Object.fromEntries(
+        (
+          d
+            .prepare("SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name")
+            .all() as { name: string; sql: string }[]
+        ).map((r) => [r.name, r.sql]),
+      );
+    const before = schemaOf(old.$client);
+    old.$client.close();
+
+    const db = openDb(file);
+    const after = schemaOf(db.$client);
+    // Backward-compatible: every existing table, index and trigger is unchanged.
+    for (const [name, sql] of Object.entries(before)) expect(after[name], name).toBe(sql);
+    expect(
+      Object.keys(after)
+        .filter((n) => !(n in before))
+        .sort(),
+    ).toEqual([
+      "invites",
+      "invites_token_hash_unique",
+      "invites_username_idx",
+      "password_resets",
+      "password_resets_token_hash_unique",
+      "password_resets_user_idx",
+    ]);
+    expect(db.$client.prepare("SELECT username, role FROM users").all()).toEqual([
+      { username: "admin", role: "admin" },
+    ]);
+    expect(db.$client.prepare("SELECT count(*) AS n FROM sessions").get()).toEqual({ n: 1 });
+    expect(verifyAudit(db).ok).toBe(true);
+    db.$client.close();
+
+    const zips = readdirSync(join(dir, "backups")).filter((f) => f.endsWith("-pre_migrate.zip"));
+    expect(zips).toHaveLength(1);
   });
 });

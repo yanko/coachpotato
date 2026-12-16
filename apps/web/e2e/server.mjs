@@ -15,6 +15,9 @@ const child = spawn(process.execPath, [resolve(here, "../../api/src/main.ts")], 
     HOST: "127.0.0.1",
     CONFIG_DIR: configDir,
     INBOX_DIR: "",
+    // The specs sign in a dozen times within a minute from one address; the default (10) is
+    // covered by the API tests.
+    AUTH_RATE_PER_MIN: "1000",
     WEB_DIST: resolve(here, "../dist"),
     LOG_LEVEL: "warn",
   },

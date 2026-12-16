@@ -1,10 +1,16 @@
 /** Settings, tariff prices and holidays (SPEC §4.9 "editable everything"). Admin only. */
 import { oebHolidaySeeds } from "@coachpotato/core";
-import { SETTING_KEYS, type SettingKey, TariffPriceEdit } from "@coachpotato/schema";
+import {
+  roleAtLeast,
+  SETTING_KEYS,
+  type SettingKey,
+  settingMinRole,
+  TariffPriceEdit,
+} from "@coachpotato/schema";
 import { eq } from "drizzle-orm";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { ZodError, z } from "zod";
-import { audit, auditContext, requireAdmin } from "../app.ts";
+import { ACCESS, audit, auditContext } from "../app.ts";
 import { tariffPrices } from "../db/schema.ts";
 import { allSettings, getSetting, overlapping, putSetting, tariffRows } from "../settings.ts";
 
@@ -38,21 +44,25 @@ function priceProblem(plan: keyof typeof PERIODS, e: TariffPriceEdit): string | 
 
 export const settingsRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db } = app;
-  app.addHook("preHandler", requireAdmin);
 
-  app.get("/api/settings", async () => ({
+  app.get("/api/settings", { ...ACCESS.viewer }, async () => ({
     settings: Object.fromEntries(allSettings(db).map((s) => [s.key, s])),
   }));
 
   app.put(
     "/api/settings/:key",
     {
+      ...ACCESS.editor,
       schema: {
         params: z.object({ key: z.enum(SETTING_KEYS as [SettingKey, ...SettingKey[]]) }),
         body: z.object({ value: z.unknown() }),
       },
     },
     async (req, reply) => {
+      const min = settingMinRole(req.params.key);
+      if (!req.user || !roleAtLeast(req.user.role, min)) {
+        return reply.code(403).send({ error: `Changing ${req.params.key} needs the ${min} role` });
+      }
       try {
         const value = putSetting(db, req.params.key, req.body.value ?? null, auditContext(req));
         return { key: req.params.key, value, isDefault: req.body.value === null };
@@ -72,11 +82,16 @@ export const settingsRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   );
 
-  app.get("/api/tariffs", async () => ({ rows: tariffRows(db).map(tariffView) }));
+  app.get("/api/tariffs", { ...ACCESS.viewer }, async () => ({
+    rows: tariffRows(db).map(tariffView),
+  }));
 
   app.post(
     "/api/tariffs",
-    { schema: { body: TariffPriceEdit.extend({ plan: z.enum(["tou", "ulo", "tiered"]) }) } },
+    {
+      ...ACCESS.editor,
+      schema: { body: TariffPriceEdit.extend({ plan: z.enum(["tou", "ulo", "tiered"]) }) },
+    },
     async (req, reply) => {
       const { plan, ...e } = req.body;
       const problem =
@@ -122,6 +137,7 @@ export const settingsRoutes: FastifyPluginAsyncZod = async (app) => {
   app.patch(
     "/api/tariffs/:id",
     {
+      ...ACCESS.editor,
       schema: {
         params: z.object({ id: z.coerce.number().int().positive() }),
         body: TariffPriceEdit,
@@ -183,6 +199,7 @@ export const settingsRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get(
     "/api/holidays",
     {
+      ...ACCESS.viewer,
       schema: {
         querystring: z.object({
           from: z.coerce.number().int().min(2000).max(2100).optional(),

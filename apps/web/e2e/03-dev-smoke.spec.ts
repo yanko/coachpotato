@@ -17,6 +17,8 @@ const PAGES = [
   "/imports",
   "/guide",
   "/settings",
+  "/users",
+  "/account",
   "/settings?tab=sensors",
   "/settings?tab=tariffs",
   "/settings?tab=holidays",

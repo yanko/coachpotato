@@ -14,6 +14,8 @@ import {
   SlidersHorizontal,
   Sun,
   Upload,
+  UserRound,
+  Users,
   Zap,
 } from "lucide-react";
 import { Toaster } from "sonner";
@@ -22,6 +24,7 @@ import { Segmented } from "@/components/ui/toggle-group";
 import { api, setCsrf } from "@/lib/api";
 import { LAYER_INFO, LAYERS, type Layer, setLayer, useLayer } from "@/lib/layer";
 import { q, queryClient } from "@/lib/queries";
+import { useCan } from "@/lib/role";
 import { useTheme } from "@/lib/theme";
 
 const NAV = [
@@ -34,6 +37,7 @@ const NAV = [
   { to: "/imports", label: "Imports", icon: Upload },
   { to: "/guide", label: "Hydro One data", icon: Download },
   { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/users", label: "Users", icon: Users, admin: true },
 ] as const;
 
 /** The global data layer; every chart and total follows it (Data Health excepted). */
@@ -76,6 +80,7 @@ export function ThemeToggle() {
 
 export function AppLayout() {
   const me = useQuery(q.me());
+  const isAdmin = useCan("admin");
   const navigate = useNavigate();
   async function signOut() {
     await api.post("/api/auth/logout");
@@ -97,7 +102,7 @@ export function AppLayout() {
             aria-label="Main"
             className="order-last -mx-1 flex w-full justify-between gap-0.5 overflow-x-auto px-1 sm:justify-start"
           >
-            {NAV.map(({ to, label, icon: Icon }) => (
+            {NAV.filter((n) => !("admin" in n) || isAdmin).map(({ to, label, icon: Icon }) => (
               <Link
                 key={to}
                 to={to}
@@ -114,6 +119,13 @@ export function AppLayout() {
             <LayerSelect />
             <ThemeToggle />
           </span>
+          <Button variant="ghost" size="sm" asChild>
+            <Link to="/account" title="Your account">
+              <UserRound />
+              <span className="hidden md:inline">{me.data?.user.username}</span>
+              <span className="sr-only md:hidden">Your account</span>
+            </Link>
+          </Button>
           <Button
             variant="ghost"
             size="sm"

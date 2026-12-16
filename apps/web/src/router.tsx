@@ -11,6 +11,7 @@ import { z } from "zod";
 import { AppLayout } from "./components/layout";
 import { isUnavailable, ServerUnavailable } from "./components/server-status";
 import { q, queryClient } from "./lib/queries";
+import { AccountPage } from "./pages/account";
 import { AdjustmentsPage } from "./pages/adjustments";
 import { CoachPage } from "./pages/coach";
 import { CostsPage } from "./pages/costs";
@@ -18,10 +19,12 @@ import { DashboardPage } from "./pages/dashboard";
 import { GuidePage } from "./pages/guide";
 import { HealthPage } from "./pages/health";
 import { ImportsPage } from "./pages/imports";
+import { LinkPage } from "./pages/link";
 import { LoginPage } from "./pages/login";
 import { SETTINGS_TABS, SettingsPage } from "./pages/settings";
 import { SetupPage } from "./pages/setup";
 import { UsagePage } from "./pages/usage";
+import { UsersPage } from "./pages/users";
 
 const rootRoute = createRootRoute({ component: Outlet });
 
@@ -49,6 +52,18 @@ const loginRoute = createRoute({
     if (needsSetup) throw redirect({ to: "/setup" });
   },
   component: LoginPage,
+});
+
+// AUTH-3 one-time links: public pages; the token is in the URL fragment.
+const inviteRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/invite",
+  component: () => <LinkPage kind="invite" />,
+});
+const resetRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/reset",
+  component: () => <LinkPage kind="reset" />,
 });
 
 const appRoute = createRoute({
@@ -116,6 +131,20 @@ const settingsRoute = createRoute({
   }),
   component: SettingsPage,
 });
+const usersRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/users",
+  // The API refuses non-admins anyway; this only avoids showing an empty page.
+  beforeLoad: ({ context }) => {
+    if (context.user.role !== "admin") throw redirect({ to: "/" });
+  },
+  component: UsersPage,
+});
+const accountRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/account",
+  component: AccountPage,
+});
 const guideRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/guide",
@@ -125,6 +154,8 @@ const guideRoute = createRoute({
 export const routeTree = rootRoute.addChildren([
   setupRoute,
   loginRoute,
+  inviteRoute,
+  resetRoute,
   appRoute.addChildren([
     dashboardRoute,
     usageRoute,
@@ -135,6 +166,8 @@ export const routeTree = rootRoute.addChildren([
     adjustmentsRoute,
     guideRoute,
     settingsRoute,
+    usersRoute,
+    accountRoute,
   ]),
 ]);
 

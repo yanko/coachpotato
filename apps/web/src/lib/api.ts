@@ -14,7 +14,7 @@ import type {
   PlanComparison,
   QualityClass,
 } from "@coachpotato/core";
-import type { SettingKey, SettingValue } from "@coachpotato/schema";
+import type { Role, SettingKey, SettingValue } from "@coachpotato/schema";
 
 export class ApiError extends Error {
   /** HTTP status; 0 when the request never got an answer (network error). */
@@ -86,7 +86,23 @@ export const api = {
 export interface User {
   id: number;
   username: string;
-  role: "admin" | "editor" | "viewer";
+  role: Role;
+}
+export interface UserRow extends User {
+  createdAt: string;
+  disabledAt: string | null;
+  lockedUntil: string | null;
+  lastSeenAt: string | null;
+  invitedBy: string | null;
+}
+export interface InviteRow {
+  id: number;
+  username: string;
+  role: Role;
+  createdAt: string;
+  expiresAt: string;
+  createdBy: string | null;
+  expired: boolean;
 }
 export interface AuthResponse {
   user: User;

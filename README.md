@@ -19,7 +19,7 @@ It runs as one Docker container (built for Unraid, works anywhere Docker does) a
 - **Shared meter / coach house:** when the clamp measures a sub-unit (a coach house, an in-law suite) on a shared Hydro One meter, Coach Potato derives the main house as meter − clamp and produces a per-month or per-bill statement for the sub-unit: kWh and cost by period at the utility's own hourly price, delivery and regulatory rates derived from your bills, OER and HST. Gaps can optionally be estimated from the main house's profile.
 - **Adjustments without losing data:** raw readings are never changed. Overrides (set, scale, exclude, real zero) are separate, reasoned, audited and reversible, with a raw → cleaned → adjusted → calibrated layer toggle on every chart.
 - **Exports and backups:** Excel workbook export, nightly and on-demand backups (zip), restore, rebuild from raw files, and a CLI for recovery.
-- **Admin:** first-run admin account, sessions with CSRF protection, login rate-limiting, and an audit log of every change. Light, dark and phone layouts.
+- **Users and admin:** first-run admin account, then more users by one-time invite link with admin, editor or viewer roles enforced by the API; disable (never delete), password-reset links, sessions with CSRF protection, login rate-limiting, and an audit log of every change. Light, dark and phone layouts.
 
 | Coach house | Data health |
 |---|---|
@@ -65,6 +65,7 @@ Environment variables (all optional):
 | `UPLOAD_MAX_MB` | `50` | Upload size limit |
 | `SESSION_TTL_HOURS` | `336` | Session lifetime |
 | `LOGIN_MAX_FAILED` / `LOGIN_LOCK_MINUTES` | `5` / `15` | Login lockout |
+| `AUTH_RATE_PER_MIN` | `10` | Requests a minute per IP on sign-in, setup, password change and invite/reset links |
 | `INBOX_POLL_MS` | `5000` | Inbox scan interval |
 | `LOG_LEVEL` | `info` | Log level |
 

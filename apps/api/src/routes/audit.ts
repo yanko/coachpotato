@@ -3,17 +3,17 @@ import { Readable } from "node:stream";
 import { desc, lt } from "drizzle-orm";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { requireAdmin } from "../app.ts";
+import { ACCESS } from "../app.ts";
 import { auditCsv, verifyAudit } from "../audit.ts";
 import { auditLog } from "../db/schema.ts";
 
 export const auditRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db } = app;
-  app.addHook("preHandler", requireAdmin);
 
   app.get(
     "/api/audit",
     {
+      ...ACCESS.admin,
       schema: {
         querystring: z.object({
           limit: z.coerce.number().int().min(1).max(500).default(100),
@@ -32,9 +32,9 @@ export const auditRoutes: FastifyPluginAsyncZod = async (app) => {
     }),
   );
 
-  app.get("/api/audit/verify", async () => verifyAudit(db));
+  app.get("/api/audit/verify", { ...ACCESS.admin }, async () => verifyAudit(db));
 
-  app.get("/api/audit/export.csv", async (_req, reply) => {
+  app.get("/api/audit/export.csv", { ...ACCESS.admin }, async (_req, reply) => {
     void reply
       .header("content-type", "text/csv; charset=utf-8")
       .header("content-disposition", 'attachment; filename="coachpotato-audit.csv"');

@@ -12,6 +12,7 @@ import {
   type HolidayRow,
   type HourlyResponse,
   type InboxStatus,
+  type InviteRow,
   type MaintenanceResponse,
   type MeterCheck,
   type OverridesResponse,
@@ -22,6 +23,7 @@ import {
   type SourceFile,
   setCsrf,
   type TariffRow,
+  type UserRow,
 } from "./api";
 import type { Layer } from "./layer";
 
@@ -152,6 +154,16 @@ export const q = {
     queryOptions({
       queryKey: ["data", "changes"],
       queryFn: () => api.get<ChangesResponse>("/api/analytics/changes"),
+    }),
+  users: () =>
+    queryOptions({
+      queryKey: ["users"],
+      queryFn: () => api.get<{ users: UserRow[] }>("/api/users"),
+    }),
+  invites: () =>
+    queryOptions({
+      queryKey: ["users", "invites"],
+      queryFn: () => api.get<{ invites: InviteRow[] }>("/api/invites"),
     }),
   maintenance: () =>
     queryOptions({

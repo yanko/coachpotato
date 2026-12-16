@@ -12,7 +12,7 @@ Please **don't open a public issue**. Use GitHub's private vulnerability reporti
 
 Coach Potato is meant to run on a home server on a private network, behind a reverse proxy if exposed at all.
 
-- One admin account is created on first run; sessions use HTTP-only cookies with CSRF protection, and failed logins are rate-limited and locked out.
+- One admin account is created on first run; more users get a role (admin, editor, viewer) that the API checks on every route. Invite and reset links are one-time, expire, and are stored only as hashes. Sessions use HTTP-only cookies with CSRF protection, and failed logins are rate-limited and locked out.
 - Every change is written to an audit log.
 - Uploads are size-limited and parsed in-process; the Green Button customer-information file is refused and never stored.
 - Coach Potato makes no outbound network requests.

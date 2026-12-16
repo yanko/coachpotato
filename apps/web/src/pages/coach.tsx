@@ -22,6 +22,7 @@ import { Segmented } from "@/components/ui/toggle-group";
 import type { CoachReport, StatementRow } from "@/lib/api";
 import { fmtCad, fmtDate, fmtMonth, fmtNum2, fmtPct } from "@/lib/format";
 import { q } from "@/lib/queries";
+import { useCan } from "@/lib/role";
 import { useSetting } from "@/lib/settings";
 
 const PERIODS = [
@@ -43,6 +44,7 @@ export function CoachPage() {
   const [by, setBy] = useState<"month" | "bill">("month");
   const r = useQuery(q.coach(by));
   const estimation = useSetting("coach.gapEstimation");
+  const canEdit = useCan("editor");
   if (r.isPending) return <Loading />;
   if (r.error) return <LoadError error={r.error} />;
   const d = r.data;
@@ -79,15 +81,17 @@ export function CoachPage() {
               { value: "bill", label: "Bill period" },
             ]}
           />
-          <Segmented
-            label="Clamp gaps"
-            value={d.estimate ? "on" : "off"}
-            onChange={(v) => estimation.save(v === "on")}
-            options={[
-              { value: "off", label: "Leave out" },
-              { value: "on", label: "Estimate" },
-            ]}
-          />
+          {canEdit ? (
+            <Segmented
+              label="Clamp gaps"
+              value={d.estimate ? "on" : "off"}
+              onChange={(v) => estimation.save(v === "on")}
+              options={[
+                { value: "off", label: "Leave out" },
+                { value: "on", label: "Estimate" },
+              ]}
+            />
+          ) : null}
         </div>
       </PageHeader>
 
@@ -131,7 +135,7 @@ export function CoachPage() {
       {st ? <Statement rows={st.rows} total={st.total} by={by} report={d} /> : null}
       {st ? <PeriodChart rows={st.rows} by={by} /> : null}
       <MainHouse report={d} />
-      <CoachSettings report={d} />
+      {canEdit ? <CoachSettings report={d} /> : null}
     </>
   );
 }

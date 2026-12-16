@@ -167,6 +167,31 @@ describe("AUD-1 every mutating endpoint is audited", () => {
       payload: { confirm: "not the name" },
     }),
     "POST /api/control/:command": () => ({ url: "/api/control/backup", payload: {} }),
+    "POST /api/invites": () => ({
+      url: "/api/invites",
+      payload: { username: "newcomer", role: "viewer" },
+    }),
+    "POST /api/invites/:id/revoke": () => ({ url: "/api/invites/1/revoke" }),
+    "PATCH /api/users/:id": () => ({ url: "/api/users/1", payload: { role: "admin" } }),
+    "POST /api/users/:id/disable": () => ({ url: "/api/users/1/disable" }), // last admin: refused
+    "POST /api/users/:id/enable": () => ({ url: "/api/users/1/enable" }),
+    "POST /api/users/:id/reset-link": () => ({ url: "/api/users/1/reset-link" }),
+    "POST /api/auth/invite/preview": () => ({
+      url: "/api/auth/invite/preview",
+      payload: { token: "x".repeat(43) },
+    }),
+    "POST /api/auth/invite/accept": () => ({
+      url: "/api/auth/invite/accept",
+      payload: { token: "x".repeat(43), password: PASSWORD },
+    }),
+    "POST /api/auth/reset/preview": () => ({
+      url: "/api/auth/reset/preview",
+      payload: { token: "x".repeat(43) },
+    }),
+    "POST /api/auth/reset": () => ({
+      url: "/api/auth/reset",
+      payload: { token: "x".repeat(43), password: PASSWORD },
+    }),
   };
 
   it("covers every route, signed in and not", async () => {

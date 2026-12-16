@@ -18,6 +18,7 @@ import { api, type ChangesResponse, type OverrideOp, type OverrideRow } from "@/
 import { fmtKwh, fmtMonth, fmtShort } from "@/lib/format";
 import { LAYER_INFO, LAYERS } from "@/lib/layer";
 import { invalidateData, q } from "@/lib/queries";
+import { useCan } from "@/lib/role";
 
 export const OP_INFO: Record<
   OverrideOp,
@@ -187,6 +188,7 @@ function OverrideForm({ from, to }: { from?: string; to?: string }) {
 
 function OverrideList() {
   const r = useQuery(q.overrides());
+  const canEdit = useCan("editor");
   const [confirm, setConfirm] = useState<OverrideRow | null>(null);
   const revert = useMutation({
     mutationFn: (id: number) => api.post(`/api/overrides/${id}/revert`),
@@ -226,7 +228,7 @@ function OverrideList() {
       cell: (o) =>
         o.revertedAt ? (
           <Badge variant="outline">Reverted</Badge>
-        ) : (
+        ) : !canEdit ? null : (
           <Button size="sm" variant="outline" onClick={() => setConfirm(o)}>
             <Undo2 /> Revert
           </Button>
@@ -355,6 +357,7 @@ function WhatChanged() {
 
 export function AdjustmentsPage() {
   const search = useSearch({ from: "/app/adjustments" });
+  const canEdit = useCan("editor");
   const o = useQuery(q.overrides());
   if (o.isPending) return <Loading />;
   if (o.isError) return <LoadError error={o.error} />;
@@ -374,11 +377,13 @@ export function AdjustmentsPage() {
         }
       />
       <div className="grid gap-6">
-        <OverrideForm
-          key={`${search.from ?? ""}${search.to ?? ""}`}
-          from={search.from}
-          to={search.to}
-        />
+        {canEdit ? (
+          <OverrideForm
+            key={`${search.from ?? ""}${search.to ?? ""}`}
+            from={search.from}
+            to={search.to}
+          />
+        ) : null}
         <OverrideList />
         <WhatChanged />
       </div>

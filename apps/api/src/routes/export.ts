@@ -2,7 +2,7 @@
 import { exportTables, writeWorkbook } from "@coachpotato/core";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { requireAdmin } from "../app.ts";
+import { ACCESS } from "../app.ts";
 import { coachReport } from "../coach.ts";
 import {
   costOptions,
@@ -19,11 +19,11 @@ import { APP_VERSION } from "../version.ts";
 
 export const exportRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db } = app;
-  app.addHook("preHandler", requireAdmin);
 
   app.get(
     "/api/export/xlsx",
     {
+      ...ACCESS.viewer,
       schema: {
         querystring: SensorQuery.extend(LayerQuery.shape).extend({
           from: HourText.optional(),

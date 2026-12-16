@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
-import { requireAdmin } from "../app.ts";
+import { ACCESS } from "../app.ts";
 import { inboxProblem } from "../inbox.ts";
 
 interface LogEntry {
@@ -48,7 +48,7 @@ function readLogs(dir: string, ok: boolean): LogEntry[] {
 }
 
 export const inboxRoutes: FastifyPluginAsyncZod = async (app) => {
-  app.get("/api/inbox", { preHandler: requireAdmin }, async () => {
+  app.get("/api/inbox", { ...ACCESS.viewer }, async () => {
     const dir = app.config.inboxDir;
     if (!dir) return { enabled: false, pollMs: app.config.inboxPollMs, pending: [], recent: [] };
     const problem = inboxProblem(dir);

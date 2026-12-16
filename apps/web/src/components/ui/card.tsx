@@ -39,3 +39,22 @@ export function CardDescription({ className, ...props }: React.ComponentProps<"p
 export function CardContent({ className, ...props }: React.ComponentProps<"div">) {
   return <div data-slot="card-content" className={cn("px-5", className)} {...props} />;
 }
+/** Top-right slot of a CardHeader (a badge or a small control), as in shadcn's dashboard cards. */
+export function CardAction({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="card-action"
+      className={cn("ml-auto flex shrink-0 items-center gap-2", className)}
+      {...props}
+    />
+  );
+}
+export function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="card-footer"
+      className={cn("flex flex-col items-start gap-1.5 px-5 text-sm", className)}
+      {...props}
+    />
+  );
+}

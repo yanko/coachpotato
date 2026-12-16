@@ -61,7 +61,7 @@ function NightlySettings() {
   return (
     <SettingCard
       title="Nightly backups"
-      description="Once a day, at or after the hour below (Toronto time), while the server is running."
+      description="Daily, at or after this hour (Toronto)"
       isDefault={on.isDefault && hour.isDefault && keep.isDefault}
     >
       <div className="flex flex-wrap items-end gap-3">
@@ -125,7 +125,7 @@ function LogRetentionSettings() {
   return (
     <SettingCard
       title="Log retention"
-      description="Server and browser logs (Activity → Logs) are kept in /config/logs, whichever limit comes first. The audit log is permanent and isn't affected."
+      description="Server and browser logs · the audit log is permanent"
       isDefault={days.isDefault && mb.isDefault}
     >
       <div className="flex flex-wrap items-end gap-3">
@@ -393,10 +393,9 @@ export function MaintenanceSettings() {
         title="Backups"
         description={
           <>
-            Each backup is one zip: a consistent database snapshot, every imported file as it
-            arrived, the settings as JSON, and a manifest with checksums. Database{" "}
-            {fmtBytes(info.databaseBytes)}, {info.rawFiles} raw files ({fmtBytes(info.rawBytes)}).
-            {info.backupCopyDir ? ` New backups are also copied to ${info.backupCopyDir}.` : ""}
+            Database {fmtBytes(info.databaseBytes)} · {info.rawFiles} raw files (
+            {fmtBytes(info.rawBytes)})
+            {info.backupCopyDir ? ` · copied to ${info.backupCopyDir}` : ""}
           </>
         }
       >
@@ -430,10 +429,7 @@ export function MaintenanceSettings() {
       <NightlySettings />
       <LogRetentionSettings />
 
-      <SettingCard
-        title="Audit log"
-        description="Every change is a row in a hash chain: editing or deleting any row breaks the chain."
-      >
+      <SettingCard title="Audit log" description="A hash chain: any edit breaks it">
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
@@ -518,10 +514,7 @@ export function RebuildCard() {
     onError: (e) => toast.error(e.message),
   });
   return (
-    <SettingCard
-      title="Repair"
-      description="Rarely needed. Takes a safety backup first. Backups, restore and factory reset are for admins."
-    >
+    <SettingCard title="Repair" description="Takes a safety backup first">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="font-medium">Rebuild from raw files</p>

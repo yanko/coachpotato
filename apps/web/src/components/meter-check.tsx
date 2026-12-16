@@ -34,13 +34,9 @@ export function MeterCheckCard({ sensorId }: { sensorId: number }) {
     <div className="mt-4 grid gap-4 lg:grid-cols-2" data-testid="meter-check">
       <Card>
         <CardHeader className="flex-col">
-          <CardTitle className="flex items-center gap-1">
+          <CardTitle className="flex items-center gap-1 text-base">
             Clock check against the meter <InfoTip term="clockCheck" />
           </CardTitle>
-          <CardDescription>
-            Correlates the clamp with the utility meter's hours at each candidate clock. The meter
-            can measure more than the clamp (a shared meter): only the timing has to agree.
-          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <p>
@@ -101,7 +97,7 @@ export function MeterCheckCard({ sensorId }: { sensorId: number }) {
       {estimated?.hours ? (
         <Card data-testid="meter-estimated">
           <CardHeader className="flex-col">
-            <CardTitle className="flex items-center gap-1">
+            <CardTitle className="flex items-center gap-1 text-base">
               Meter estimated hours: likely outages <InfoTip term="meterEstimatedHours" />
             </CardTitle>
             <CardDescription>
@@ -109,7 +105,7 @@ export function MeterCheckCard({ sensorId }: { sensorId: number }) {
               {estimated.clampMissing
                 ? `; the clamp has no usable reading in ${estimated.clampMissing} of them`
                 : ""}
-              . Estimated hours are counted but flagged.
+              .
             </CardDescription>
           </CardHeader>
           <CardContent className="text-sm">

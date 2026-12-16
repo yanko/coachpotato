@@ -48,7 +48,17 @@ export function BillBreakdownChart({ bills, height = 340 }: { bills: Bill[]; hei
         type: "category",
         data: bills.map(billLabel),
         ...b.axis,
-        axisLabel: { ...b.axis.axisLabel, interval: 0, rotate: bills.length > 6 ? 30 : 0 },
+        axisLabel: {
+          ...b.axis.axisLabel,
+          interval: 0,
+          rotate: bills.length > 6 ? 30 : 0,
+          // Start and end on two lines without weekdays, so a period's label fits under its bar
+          // on a phone (the tooltip has the full dates).
+          formatter: (v: string) => {
+            const short = v.replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), /g, "");
+            return bills.length > 6 ? short : short.replace(" – ", " –\n");
+          },
+        },
         splitLine: { show: false },
       },
       yAxis: {
@@ -81,7 +91,6 @@ export function ActualBills({ bills }: { bills: Bill[] }) {
   const last = bills.slice(-12);
   const total = last.reduce((a, b) => a + (b.totalCad ?? 0), 0);
   const kwh = last.reduce((a, b) => a + (b.kwh ?? 0), 0);
-  const days = last.reduce((a, b) => a + b.days, 0);
   const equal = last.filter((b) => b.equalBilling).length;
   const first = last[0];
   const end = last.at(-1);
@@ -92,26 +101,23 @@ export function ActualBills({ bills }: { bills: Bill[] }) {
           label={`Actual bills, last ${last.length} periods`}
           term="actualBills"
           value={fmtCad(total)}
-          sub={
-            first && end
-              ? `Total charges · ${fmtDate(first.periodStart)} – ${fmtDate(end.periodEnd)} (${days} days)`
-              : ""
-          }
+          sub={first && end ? `${fmtDate(first.periodStart)} – ${fmtDate(end.periodEnd)}` : ""}
         />
         <Kpi
           label="Billed use"
           term="billedUse"
           value={`${fmtNum2(kwh)} kWh`}
-          sub="Whole account (utility meter)"
+          sub="Whole account"
         />
         <Kpi
           label="All-in price"
           term="allInPrice"
           value={kwh ? `${fmtNum2((total / kwh) * 100)} ¢/kWh` : "—"}
-          sub={
+          sub="Everything included"
+          flag={
             equal
-              ? `Total charges ÷ kWh, everything included. ${equal} period(s) on equal billing: amount due differs from charges.`
-              : "Total charges ÷ kWh, everything included"
+              ? { text: `${equal} on equal billing`, why: "Amount due differs from charges." }
+              : undefined
           }
         />
       </div>
@@ -119,7 +125,6 @@ export function ActualBills({ bills }: { bills: Bill[] }) {
         title="Bill breakdown"
         term="billBreakdown"
         unit="$ per billing period"
-        description="From the utility's Green Button bill summaries. Energy by period, delivery, regulatory and HST stack up; the rebate sits below zero."
         rows={last}
         csvName="coachpotato-bills"
         legend={PARTS.map((p, i) => (

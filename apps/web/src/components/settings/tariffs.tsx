@@ -76,7 +76,7 @@ function PriceDialog({ draft, onClose }: { draft: Draft | null; onClose: () => v
       open
       onOpenChange={(o) => !o && onClose()}
       title={`${d.id === null ? "Add" : "Edit"} ${PLAN_INFO[d.plan].label} prices`}
-      description="Cents per kWh, energy only. Leave a price empty when you don't know it: costs for those hours show as unpriced, never as $0."
+      description="¢/kWh, energy only · leave unknown prices empty"
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
@@ -166,7 +166,7 @@ function PriceRows() {
   return (
     <SettingCard
       title="Electricity prices"
-      description="Each row applies from its date; the Costs page uses the row in effect today (“current”) or the one in effect each hour (“historical”). Unverified rows are marked everywhere they're used."
+      description="Each row applies from its date · unverified rows are marked"
     >
       <div className="grid gap-6">
         {(Object.keys(PLAN_INFO) as PlanId[]).map((plan) => {
@@ -269,7 +269,7 @@ function PeriodRules({ k, plan }: { k: PeriodsKey; plan: "tou" | "ulo" }) {
   return (
     <SettingCard
       title={`${PLAN_INFO[plan].label} periods`}
-      description="The first rule that matches an hour wins; hours no rule matches get the default period. Hours are local clock hours, “to” not included. Weekends and holidays count as “weekend / holiday”."
+      description="First matching rule wins · local hours, “to” not included"
       isDefault={s.isDefault}
       updated={s.updated}
       onReset={() => s.reset().then(() => setDraft(null))}
@@ -439,7 +439,7 @@ function SeasonAndTiers() {
     <div className="grid gap-4 lg:grid-cols-2">
       <SettingCard
         title="Summer season"
-        description="Months (inclusive) that use the summer TOU/ULO rules and the summer tier threshold."
+        description="Months, inclusive"
         isDefault={summer.isDefault}
         updated={summer.updated}
         onReset={() => summer.reset().then(() => setSd(null))}
@@ -471,7 +471,7 @@ function SeasonAndTiers() {
       </SettingCard>
       <SettingCard
         title="Tier thresholds"
-        description="kWh per month billed at the Tier 1 price before Tier 2 applies (pro-rated for partial months)."
+        description="kWh per month at the Tier 1 price"
         isDefault={tiers.isDefault}
         updated={tiers.updated}
         onReset={() => tiers.reset().then(() => setTd(null))}
@@ -632,9 +632,7 @@ function PercentRows({
             Save
           </Button>
         </div>
-        <p className={hint}>
-          Used by the bill estimate (Phase 6); energy-only costs don't include it.
-        </p>
+        <p className={hint}>Not part of energy-only costs.</p>
       </div>
     </SettingCard>
   );

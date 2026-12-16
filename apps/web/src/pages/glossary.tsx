@@ -28,10 +28,7 @@ export function GlossaryPage() {
 
   return (
     <>
-      <PageHeader
-        title="Glossary"
-        description="What each number in Coach Potato means and how it's worked out. The ⓘ next to a metric shows the same text."
-      />
+      <PageHeader title="Glossary" description="What each number means and how it's worked out" />
       <Input
         type="search"
         placeholder="Filter, e.g. coverage or HST"

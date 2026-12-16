@@ -6,8 +6,8 @@ import { HolidaySettings } from "@/components/settings/holidays";
 import { MaintenanceSettings, RebuildCard } from "@/components/settings/maintenance";
 import { TariffSettings } from "@/components/settings/tariffs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useRole } from "@/lib/role";
-import { cn } from "@/lib/utils";
 
 export const SETTINGS_TABS = [
   { id: "general", label: "General" },
@@ -28,50 +28,35 @@ export function SettingsPage() {
   const readOnly = role === "viewer";
   return (
     <>
-      <PageHeader
-        title="Settings"
-        description="Every number Coach Potato uses is here and editable. Changes are audited; “Restore default” undoes them."
-      />
-      <div
-        role="tablist"
-        aria-label="Settings sections"
-        className="mb-5 flex gap-1 overflow-x-auto border-b"
-      >
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => void navigate({ search: { tab: t.id } })}
-            className={cn(
-              "-mb-px border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap",
-              tab === t.id
-                ? "border-primary text-foreground"
-                : "text-muted-foreground hover:text-foreground border-transparent",
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" aria-label={SETTINGS_TABS.find((t) => t.id === tab)?.label}>
-        {readOnly ? (
-          <Alert className="mb-4">
-            <AlertDescription>
-              Read-only: your role is viewer. An admin can make you an editor.
-            </AlertDescription>
-          </Alert>
-        ) : null}
-        <fieldset disabled={readOnly} className="contents">
-          {tab === "general" ? <GeneralSettings /> : null}
-          {tab === "sensors" ? <SensorSettings /> : null}
-          {tab === "tariffs" ? <TariffSettings /> : null}
-          {tab === "holidays" ? <HolidaySettings /> : null}
-          {tab === "backups" && role === "admin" ? <MaintenanceSettings /> : null}
-          {tab === "backups" && role === "editor" ? <RebuildCard /> : null}
-        </fieldset>
-      </div>
+      <PageHeader title="Settings" description="Every number, editable and audited" />
+      <Tabs value={tab} onValueChange={(v) => void navigate({ search: { tab: v as typeof tab } })}>
+        <div className="mb-5 overflow-x-auto">
+          <TabsList aria-label="Settings sections">
+            {tabs.map((t) => (
+              <TabsTrigger key={t.id} value={t.id}>
+                {t.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+        <TabsContent value={tab}>
+          {readOnly ? (
+            <Alert className="mb-4">
+              <AlertDescription>
+                Read-only: your role is viewer. An admin can make you an editor.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          <fieldset disabled={readOnly} className="contents">
+            {tab === "general" ? <GeneralSettings /> : null}
+            {tab === "sensors" ? <SensorSettings /> : null}
+            {tab === "tariffs" ? <TariffSettings /> : null}
+            {tab === "holidays" ? <HolidaySettings /> : null}
+            {tab === "backups" && role === "admin" ? <MaintenanceSettings /> : null}
+            {tab === "backups" && role === "editor" ? <RebuildCard /> : null}
+          </fieldset>
+        </TabsContent>
+      </Tabs>
     </>
   );
 }

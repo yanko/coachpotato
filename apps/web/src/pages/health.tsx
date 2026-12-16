@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { ChartCard } from "@/components/charts/ChartCard";
 import { CalendarHeatmap, SwatchHatch } from "@/components/charts/charts";
 import { DataTable } from "@/components/data-table";
-import { LoadError, Loading, NoData } from "@/components/empty";
+import { LoadError, NoData, PageSkeleton } from "@/components/empty";
 import { HealthSummary, ISSUE_INFO } from "@/components/health-summary";
 import { InfoTip } from "@/components/info-tip";
 import { PageHeader } from "@/components/layout";
@@ -31,7 +31,7 @@ export function HealthPage() {
     () => (kind === "all" ? issues : issues.filter((i) => i.kind === kind)),
     [issues, kind],
   );
-  if (s.isPending) return <Loading />;
+  if (s.isPending) return <PageSkeleton title="Data Health" />;
   if (s.error) return <LoadError error={s.error} />;
   if (!s.data.sensor || !s.data.overview?.totals)
     return (
@@ -45,14 +45,11 @@ export function HealthPage() {
 
   return (
     <>
-      <PageHeader
-        title="Data Health"
-        description="Every gap, dropout, duplicate and suspicious hour the import found, and what is counted in the totals."
-      />
+      <PageHeader title="Data Health" />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Summary</CardTitle>
+            <CardTitle className="text-base">Summary</CardTitle>
           </CardHeader>
           <CardContent>
             <HealthSummary overview={s.data.overview} groups={s.data.groups ?? []} />
@@ -60,12 +57,11 @@ export function HealthPage() {
         </Card>
         <Card>
           <CardHeader className="flex-col">
-            <CardTitle>Totals, whole series</CardTitle>
+            <CardTitle className="text-base">Totals, whole series</CardTitle>
             <p className="text-muted-foreground text-xs" data-testid="totals-window">
               {s.data.overview.range
                 ? fmtWindow(s.data.overview.range.first, s.data.overview.range.last)
                 : ""}
-              , all imported hours (the dashboard uses the last 12 months)
             </p>
           </CardHeader>
           <CardContent>
@@ -101,7 +97,6 @@ export function HealthPage() {
         title="Coverage calendar"
         term="coverageCalendar"
         unit="% of hours measured"
-        description="One cell per day; the stronger the colour, the more of the day was measured."
         rows={s.data.days ?? []}
         csvName="coachpotato-coverage"
         columns={[
@@ -139,11 +134,11 @@ export function HealthPage() {
         <CalendarHeatmap days={s.data.days ?? []} metric="coverage" />
       </ChartCard>
 
-      <section className="mt-6 space-y-3" aria-labelledby="issues-h">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="issues-h" className="text-lg font-semibold">
+      <Card className="mt-4" aria-labelledby="issues-h" role="region">
+        <CardHeader className="items-center">
+          <CardTitle id="issues-h" className="text-base">
             All findings ({fmtInt(shown.length)})
-          </h2>
+          </CardTitle>
           <Segmented
             label="Filter issues by kind"
             value={kind}
@@ -153,55 +148,58 @@ export function HealthPage() {
               ...kinds.map((k) => ({ value: k, label: ISSUE_INFO[k]?.label ?? k })),
             ]}
           />
-        </div>
-        <DataTable
-          label="Data quality issues"
-          rows={shown}
-          initialSort={[{ id: "start", desc: false }]}
-          cols={[
-            {
-              id: "kind",
-              header: "Kind",
-              value: (r) => r.kind,
-              cell: (r) => ISSUE_INFO[r.kind]?.label ?? r.kind,
-            },
-            { id: "start", header: "Start", value: (r) => r.start },
-            { id: "end", header: "End", value: (r) => r.end },
-            { id: "hours", header: "Hours", value: (r) => r.hours, numeric: true },
-            {
-              id: "kwh",
-              header: "kWh affected",
-              value: (r) => r.kwhAffected,
-              cell: (r) => (r.kind === "gap" ? "—" : fmtNum2(r.kwhAffected)),
-              numeric: true,
-            },
-            {
-              id: "excluded",
-              header: "In totals",
-              value: (r) => (r.excluded ? 0 : 1),
-              cell: (r) =>
-                r.excluded ? (
-                  <Badge variant="warning">Excluded</Badge>
-                ) : (
-                  <Badge variant="outline">Counted</Badge>
+        </CardHeader>
+        <CardContent>
+          <DataTable
+            label="Data quality issues"
+            filter
+            rows={shown}
+            initialSort={[{ id: "start", desc: false }]}
+            cols={[
+              {
+                id: "kind",
+                header: "Kind",
+                value: (r) => r.kind,
+                cell: (r) => ISSUE_INFO[r.kind]?.label ?? r.kind,
+              },
+              { id: "start", header: "Start", value: (r) => r.start },
+              { id: "end", header: "End", value: (r) => r.end },
+              { id: "hours", header: "Hours", value: (r) => r.hours, numeric: true },
+              {
+                id: "kwh",
+                header: "kWh affected",
+                value: (r) => r.kwhAffected,
+                cell: (r) => (r.kind === "gap" ? "—" : fmtNum2(r.kwhAffected)),
+                numeric: true,
+              },
+              {
+                id: "excluded",
+                header: "In totals",
+                value: (r) => (r.excluded ? 0 : 1),
+                cell: (r) =>
+                  r.excluded ? (
+                    <Badge variant="warning">Excluded</Badge>
+                  ) : (
+                    <Badge variant="outline">Counted</Badge>
+                  ),
+              },
+              {
+                id: "action",
+                header: "Suggested action",
+                value: (r) => action(r),
+                cell: (r) => (
+                  <span className="block w-72 text-xs whitespace-normal lg:w-auto lg:max-w-sm">
+                    {r.detail ? (
+                      <span className="text-muted-foreground block">{r.detail}</span>
+                    ) : null}
+                    {action(r)}
+                  </span>
                 ),
-            },
-            {
-              id: "action",
-              header: "Suggested action",
-              value: (r) => action(r),
-              cell: (r) => (
-                <span className="block w-72 text-xs whitespace-normal lg:w-auto lg:max-w-sm">
-                  {r.detail ? (
-                    <span className="text-muted-foreground block">{r.detail}</span>
-                  ) : null}
-                  {action(r)}
-                </span>
-              ),
-            },
-          ]}
-        />
-      </section>
+              },
+            ]}
+          />
+        </CardContent>
+      </Card>
     </>
   );
 }

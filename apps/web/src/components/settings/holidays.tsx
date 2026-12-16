@@ -31,7 +31,7 @@ export function HolidaySettings() {
     <div className="grid gap-4">
       <SettingCard
         title="Holidays"
-        description="Holidays are off-peak all day for TOU and priced like weekends for ULO. The OEB list is built in, with weekend holidays moved to the observed weekday; untick one to price it as a normal day."
+        description="OEB list built in · untick one to price it as a normal day"
         isDefault={removed.isDefault && extra.isDefault}
       >
         <div className="mb-3 flex flex-wrap items-end gap-2">
@@ -111,10 +111,7 @@ export function HolidaySettings() {
           </table>
         </div>
       </SettingCard>
-      <SettingCard
-        title="Add a holiday"
-        description="A day your utility prices as a holiday that isn't on the OEB list."
-      >
+      <SettingCard title="Add a holiday" description="A holiday that isn't on the OEB list">
         <form
           className="flex flex-wrap items-end gap-2"
           onSubmit={(e) => {

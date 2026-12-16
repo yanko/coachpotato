@@ -95,7 +95,7 @@ export function AccountPage() {
                 Change password
               </Button>
               <p className="text-muted-foreground text-xs">
-                Your other sessions are signed out. Forgot it? Ask an admin for a reset link.
+                Signs out your other sessions · forgot it? Ask an admin for a reset link
               </p>
             </form>
           </CardContent>

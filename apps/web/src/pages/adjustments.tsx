@@ -1,11 +1,11 @@
 /** Overrides (SPEC §4.9): add, list, revert, and "What changed?" across the layers. */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { Undo2 } from "lucide-react";
+import { SlidersHorizontal, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { type Col, DataTable } from "@/components/data-table";
-import { LoadError, Loading, NoData } from "@/components/empty";
+import { EmptyState, LoadError, Loading, NoData, PageSkeleton } from "@/components/empty";
 import { PageHeader } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -97,10 +97,6 @@ function OverrideForm({ from, to }: { from?: string; to?: string }) {
       <CardHeader>
         <div>
           <CardTitle>Add an override</CardTitle>
-          <CardDescription className="mt-1">
-            The raw readings never change: an override is a separate row, applied on top in the
-            Adjusted and Calibrated layers, and you can revert it.
-          </CardDescription>
         </div>
       </CardHeader>
       <CardContent>
@@ -240,16 +236,13 @@ function OverrideList() {
       <CardHeader>
         <div>
           <CardTitle>Overrides ({rows.filter((o) => !o.revertedAt).length} active)</CardTitle>
-          <CardDescription className="mt-1">
-            Applied in the order they were added. Reverted ones stay listed: nothing is deleted.
-          </CardDescription>
         </div>
       </CardHeader>
       <CardContent>
         {rows.length ? (
-          <DataTable rows={rows} cols={cols} label="Overrides" />
+          <DataTable rows={rows} cols={cols} label="Overrides" filter />
         ) : (
-          <p className="text-muted-foreground text-sm">No overrides yet.</p>
+          <EmptyState icon={SlidersHorizontal} title="No overrides yet" />
         )}
       </CardContent>
       <Dialog
@@ -303,8 +296,7 @@ function WhatChanged() {
         <div>
           <CardTitle>What changed?</CardTitle>
           <CardDescription className="mt-1">
-            Counted kWh and hours in each layer, whole series. Calibration factor{" "}
-            {c.calibrationFactor.toFixed(3)} (set per sensor under Settings).
+            Whole series · calibration factor {c.calibrationFactor.toFixed(3)}
           </CardDescription>
         </div>
       </CardHeader>
@@ -359,7 +351,7 @@ export function AdjustmentsPage() {
   const search = useSearch({ from: "/app/adjustments" });
   const canEdit = useCan("editor");
   const o = useQuery(q.overrides());
-  if (o.isPending) return <Loading />;
+  if (o.isPending) return <PageSkeleton title="Adjustments" />;
   if (o.isError) return <LoadError error={o.error} />;
   if (!o.data.sensor) return <NoData />;
   return (
@@ -368,11 +360,11 @@ export function AdjustmentsPage() {
         title="Adjustments"
         description={
           <>
-            Correct what the sensor got wrong without touching the raw data. Pick the range on{" "}
+            Raw data never changes · pick a range on{" "}
             <Link to="/usage" className="underline">
               Usage
             </Link>{" "}
-            (zoom in, then “Adjust this range”) or type it here.
+            or type it here
           </>
         }
       />

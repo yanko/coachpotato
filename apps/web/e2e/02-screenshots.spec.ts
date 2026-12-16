@@ -58,15 +58,22 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("login page and phone width", async ({ page }) => {
+test("login page, then every page at phone width and a few at tablet width", async ({ page }) => {
   await page.goto("/login");
   await page.screenshot({ path: join(OUT, "login-light.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
-  for (const i of [0, 2, 3, 4, 7, 9, 11, 12]) {
-    const [name, path] = PAGES[i] as (typeof PAGES)[number];
+  for (const [name, path] of PAGES) {
     await page.goto(path);
     await settle(page);
     await page.screenshot({ path: join(OUT, `${name}-phone.png`), fullPage: true });
+  }
+  await page.setViewportSize({ width: 820, height: 1180 });
+  for (const [name, path] of PAGES.filter(([n]) =>
+    ["dashboard", "usage", "costs", "coach"].includes(n),
+  )) {
+    await page.goto(path);
+    await settle(page);
+    await page.screenshot({ path: join(OUT, `${name}-tablet.png`), fullPage: true });
   }
 });

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChartCard } from "@/components/charts/ChartCard";
 import { SwatchInline } from "@/components/charts/charts";
 import { baseOption, EChart, useChartTheme } from "@/components/charts/EChart";
-import { LoadError, Loading } from "@/components/empty";
+import { LoadError, PageSkeleton } from "@/components/empty";
 import { InfoTip } from "@/components/info-tip";
 import { Kpi } from "@/components/kpi";
 import { PageHeader } from "@/components/layout";
@@ -46,7 +46,7 @@ export function CoachPage() {
   const r = useQuery(q.coach(by));
   const estimation = useSetting("coach.gapEstimation");
   const canEdit = useCan("editor");
-  if (r.isPending) return <Loading />;
+  if (r.isPending) return <PageSkeleton title="Coach house" kpis={4} />;
   if (r.error) return <LoadError error={r.error} />;
   const d = r.data;
   if (!d.available)
@@ -70,7 +70,7 @@ export function CoachPage() {
     <>
       <PageHeader
         title="Coach house"
-        description={`${d.clamp.name} measures the coach house; ${d.meter.name} measures the main house plus the coach house. Energy at the utility's own hourly price, plus volumetric delivery and regulatory, minus the Ontario Electricity Rebate, plus HST.`}
+        description={`${d.clamp.name}: coach house · ${d.meter.name}: main house + coach house`}
       >
         <div className="flex flex-wrap items-end gap-2">
           <Segmented
@@ -102,12 +102,12 @@ export function CoachPage() {
             label="Coach house, usage all-in"
             term="coachUsageAllIn"
             value={fmtCad(t.usageAllInCad)}
-            sub={`${fmtDate(t.from)} – ${fmtDate(t.to)} · fixed charge ${d.fixedCharge.mode === "not_included" ? "shown separately" : d.fixedCharge.mode === "none" ? "not shown" : "included below"}`}
+            sub={`${fmtDate(t.from)} – ${fmtDate(t.to)} · fixed charge ${d.fixedCharge.mode === "not_included" || d.fixedCharge.mode === "none" ? "not in it" : "included"}`}
             flag={
               t.estimated
                 ? {
                     text: "Estimated",
-                    why: "The clamp measured fewer than 90 % of the meter's hours.",
+                    why: "Clamp measured under 90 % of the meter's hours.",
                   }
                 : undefined
             }
@@ -118,7 +118,7 @@ export function CoachPage() {
             value={`${fmtNum2(t.coachKwh)} kWh`}
             sub={
               t.estimatedKwh
-                ? `${fmtNum2(t.estimatedKwh)} kWh estimated for clamp gaps`
+                ? `${fmtNum2(t.estimatedKwh)} kWh estimated`
                 : `${fmtPct(t.coverage)} of hours measured`
             }
           />
@@ -126,13 +126,13 @@ export function CoachPage() {
             label="Share of the meter's kWh"
             term="meterKwhShare"
             value={fmtPct(t.kwhShare)}
-            sub={`of ${fmtNum2(t.knownMeterKwh)} kWh the meter read in the same hours`}
+            sub={`of ${fmtNum2(t.knownMeterKwh)} kWh (meter)`}
           />
           <Kpi
             label="Share of the energy cost"
             term="energyCostShare"
             value={fmtPct(t.energyCostShare)}
-            sub={`All-in ${cents(t.usageAllInCad, t.coachKwh)}/kWh on average`}
+            sub={`${cents(t.usageAllInCad, t.coachKwh)}/kWh all-in`}
           />
         </div>
       ) : null}
@@ -160,10 +160,9 @@ function Statement({
   return (
     <Card className="mt-4">
       <CardHeader>
-        <CardTitle>Statement</CardTitle>
+        <CardTitle className="text-base">Statement</CardTitle>
         <CardDescription>
-          {by === "month" ? "Per calendar month" : "Per Hydro One bill period"}; rows marked
-          estimated had clamp readings for fewer than 90 % of the meter's hours.
+          {by === "month" ? "Per calendar month" : "Per Hydro One bill period"}
         </CardDescription>
       </CardHeader>
       <CardContent className="overflow-x-auto">
@@ -243,11 +242,10 @@ function Statement({
           </tbody>
         </table>
         <p className="text-muted-foreground mt-3 text-xs">
-          Per-period $ are all-in (energy + delivery + regulatory − OER + HST). Rates:{" "}
+          Rates:{" "}
           {report.rates
-            ? `delivery ${fmtNum2(report.rates.deliveryCentsPerKwh)} ¢/kWh + ${fmtCad(report.rates.deliveryFixedPerDay)}/day fixed, regulatory ${fmtNum2(report.rates.regulatoryCentsPerKwh)} ¢/kWh (${report.ratesSource === "settings" ? "from Settings" : "derived from the bills"})`
+            ? `delivery ${fmtNum2(report.rates.deliveryCentsPerKwh)} ¢/kWh + ${fmtCad(report.rates.deliveryFixedPerDay)}/day, regulatory ${fmtNum2(report.rates.regulatoryCentsPerKwh)} ¢/kWh (${report.ratesSource === "settings" ? "Settings" : "from the bills"})`
             : "none yet"}
-          . OER and HST follow the effective-dated percentages in Settings → Tariffs.
         </p>
       </CardContent>
     </Card>
@@ -306,7 +304,7 @@ function PeriodChart({ rows, by }: { rows: StatementRow[]; by: "month" | "bill" 
       title="Coach-house cost by period"
       term="coachCostByPeriod"
       unit={by === "month" ? "$ all-in per month" : "$ all-in per bill period"}
-      description="Lighter bars (*) are estimated: the clamp measured fewer than 90 % of the hours."
+      description="Lighter bars (*) = estimated"
       rows={rows}
       csvName={`coachpotato-coach-${by}`}
       legend={PERIODS.map(([k, n], i) => (
@@ -387,7 +385,7 @@ function MainHouse({ report }: { report: Extract<CoachReport, { available: true 
       title="Main house vs coach house"
       term="mainVsCoach"
       unit="kWh per month"
-      description={`Main house = meter − coach house, hour by hour. ${report.mainHouse.negativeResidualHours} hour(s) where the clamp read more than the meter (clamp error) were clipped to 0 and flagged. Hours the coach house is unknown are left out.`}
+      description={`${report.mainHouse.negativeResidualHours} h clipped to 0`}
       rows={months}
       csvName="coachpotato-main-house"
       legend={
@@ -464,10 +462,7 @@ function CoachSettings({ report }: { report: Extract<CoachReport, { available: t
   const dr = report.derivedRates;
   return (
     <div className="mt-4 grid gap-4 lg:grid-cols-2">
-      <SettingCard
-        title="Fixed monthly charge"
-        description="The account's fixed delivery charge (the $/day part of delivery). By default it isn't split: it's shown separately."
-      >
+      <SettingCard title="Fixed monthly charge" description="The $/day part of delivery">
         <form
           className="space-y-3"
           onSubmit={(e) => {
@@ -512,8 +507,8 @@ function CoachSettings({ report }: { report: Extract<CoachReport, { available: t
         title="Delivery and regulatory rates"
         description={
           dr
-            ? `Derived from ${dr.bills} bills by least squares: delivery ≈ ${fmtCad(dr.deliveryFixedPerDay)}/day + ${fmtNum2(dr.deliveryCentsPerKwh)} ¢/kWh (largest error ${fmtCad(dr.deliveryMaxErrorCad)} per bill), regulatory ≈ ${fmtNum2(dr.regulatoryCentsPerKwh)} ¢/kWh. Edit to override.`
-            : "Import the Green Button export (with its bill summaries) to derive these, or enter them."
+            ? `Derived from ${dr.bills} bills · largest error ${fmtCad(dr.deliveryMaxErrorCad)} per bill`
+            : "Import the Green Button export, or enter them"
         }
       >
         <form

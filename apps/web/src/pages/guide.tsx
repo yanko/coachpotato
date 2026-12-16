@@ -68,7 +68,7 @@ export function GuidePage() {
     <>
       <PageHeader
         title="Download data from Hydro One"
-        description="Hydro One has no public API for homes. The Green Button download is the manual, always-available way to get the meter's own hourly data."
+        description="The meter's own hourly data, downloaded by hand (Green Button)"
       />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -99,16 +99,15 @@ export function GuidePage() {
             <Info />
             <AlertTitle>Why bother?</AlertTitle>
             <AlertDescription>
-              The meter is billing-grade. Later versions use it to check the Efergy clamp's
-              calibration and its clock (standard time vs daylight time), and to fill gaps.
+              The meter is billing-grade: it checks the clamp's clock and gives the account's bills
+              and costs.
             </AlertDescription>
           </Alert>
           <Alert>
             <Info />
             <AlertTitle>Automatic download</AlertTitle>
             <AlertDescription>
-              An optional automatic sync is planned behind a feature flag (Phase 7). This manual
-              route keeps working regardless.
+              Not available yet. This manual route keeps working regardless.
             </AlertDescription>
           </Alert>
         </div>

@@ -69,6 +69,11 @@ export interface ChartTheme {
   text2: string;
   grid: string;
   surface: string;
+  /** The page's font stack (canvas text can't inherit it), and the popover/tooltip surface. */
+  font: string;
+  popover: string;
+  popoverText: string;
+  border: string;
   /** Categorical slots 1–7 in fixed order (never cycled). */
   series: [string, string, string, string, string, string, string];
   seq: string[];
@@ -113,6 +118,10 @@ export function useChartTheme(): ChartTheme {
       text2: v("--chart-text-2"),
       grid: v("--chart-grid"),
       surface: v("--card"),
+      font: getComputedStyle(document.body).fontFamily,
+      popover: v("--popover"),
+      popoverText: v("--popover-foreground"),
+      border: v("--border"),
       series: [1, 2, 3, 4, 5, 6, 7].map((i) => v(`--series-${i}`)) as ChartTheme["series"],
       seq: [v("--seq-0"), v("--seq-1"), v("--seq-2"), v("--seq-3"), v("--seq-4")],
       missing: v("--missing"),
@@ -124,7 +133,10 @@ export function useChartTheme(): ChartTheme {
   }, [dark]);
 }
 
-/** Shared axis/tooltip styling: recessive grid, text inks, readable in both modes. */
+/**
+ * Shared axis/tooltip styling from the same CSS tokens as the cards: recessive grid, text inks,
+ * the page font, and tooltips that look like the app's popovers in both modes.
+ */
 export function baseOption(t: ChartTheme) {
   const axis = {
     axisLine: { lineStyle: { color: t.grid } },
@@ -134,14 +146,22 @@ export function baseOption(t: ChartTheme) {
     nameTextStyle: { color: t.text2, fontSize: 11 },
   };
   return {
-    textStyle: { color: t.text, fontFamily: "inherit" },
+    textStyle: { color: t.text, fontFamily: t.font },
     tooltip: {
-      backgroundColor: t.surface,
-      borderColor: t.grid,
-      textStyle: { color: t.text, fontSize: 12 },
-      extraCssText: "box-shadow: 0 4px 12px rgba(0,0,0,.15);",
+      backgroundColor: t.popover,
+      borderColor: t.border,
+      borderWidth: 1,
+      padding: [6, 10],
+      textStyle: { color: t.popoverText, fontSize: 12, fontFamily: t.font },
+      extraCssText:
+        "border-radius: calc(var(--radius) - 2px); box-shadow: 0 4px 12px rgba(0,0,0,.12);",
     },
-    legend: { textStyle: { color: t.text2 }, icon: "roundRect", itemWidth: 12, itemHeight: 8 },
+    legend: {
+      textStyle: { color: t.text2, fontFamily: t.font },
+      icon: "roundRect",
+      itemWidth: 12,
+      itemHeight: 8,
+    },
     axis,
   };
 }

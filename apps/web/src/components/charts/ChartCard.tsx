@@ -1,8 +1,10 @@
 /**
- * Every chart: title + unit, a Chart/Table toggle and CSV download (SPEC §4.4, dataviz a11y).
+ * Every chart: title + unit + ⓘ, a Chart/Table toggle and CSV download (SPEC §4.4, dataviz
+ * a11y), a skeleton while loading and an empty state instead of a blank plot.
  */
 import { BarChart3, Download, TableIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { ChartEmpty, ChartSkeleton } from "@/components/empty";
 import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,6 +45,9 @@ export function ChartCard<R>({
   csvName,
   children,
   className,
+  loading = false,
+  empty = false,
+  height = 320,
 }: {
   title: string;
   /** The glossary entry behind the ⓘ (required: every metric explains itself). */
@@ -56,21 +61,28 @@ export function ChartCard<R>({
   csvName: string;
   children: ReactNode;
   className?: string;
+  /** Data still loading: a skeleton in place of the chart. */
+  loading?: boolean;
+  /** Nothing to draw: "No data yet — import a file" instead of a blank chart. */
+  empty?: boolean;
+  /** The chart's height, so the skeleton and empty state match it. */
+  height?: number;
 }) {
   const [view, setView] = useState<"chart" | "table">("chart");
   const shown = rows.slice(0, TABLE_LIMIT);
   return (
     <Card className={cn("min-w-0", className)}>
-      <CardHeader>
-        <div className="min-w-0">
-          <CardTitle>
-            {title} <span className="text-muted-foreground text-sm font-normal">({unit})</span>{" "}
+      <CardHeader className="flex-nowrap gap-3">
+        <div className="min-w-0 flex-1">
+          <CardTitle className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-base">
+            {title}
+            <span className="text-muted-foreground text-sm font-normal">({unit})</span>
             <InfoTip term={term} />
           </CardTitle>
           {description ? <CardDescription className="mt-1.5">{description}</CardDescription> : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {actions}
+        {/* View and download controls: always top-right; icon-only on a phone. */}
+        <div className="flex shrink-0 items-center gap-1.5">
           <Segmented
             label={`${title}: view`}
             value={view}
@@ -81,7 +93,7 @@ export function ChartCard<R>({
                 label: (
                   <span className="inline-flex items-center gap-1">
                     <BarChart3 className="size-3.5" />
-                    Chart
+                    <span className="sr-only sm:not-sr-only">Chart</span>
                   </span>
                 ),
               },
@@ -90,7 +102,7 @@ export function ChartCard<R>({
                 label: (
                   <span className="inline-flex items-center gap-1">
                     <TableIcon className="size-3.5" />
-                    Table
+                    <span className="sr-only sm:not-sr-only">Table</span>
                   </span>
                 ),
               },
@@ -111,12 +123,17 @@ export function ChartCard<R>({
             }
           >
             <Download />
-            CSV
+            <span className="hidden sm:inline">CSV</span>
           </Button>
         </div>
       </CardHeader>
+      {actions ? <div className="flex flex-wrap items-center gap-2 px-5">{actions}</div> : null}
       <CardContent>
-        {view === "chart" ? (
+        {loading ? (
+          <ChartSkeleton height={height} />
+        ) : empty ? (
+          <ChartEmpty height={height} />
+        ) : view === "chart" ? (
           <>
             {children}
             {legend ? (

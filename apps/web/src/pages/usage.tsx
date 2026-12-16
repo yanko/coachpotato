@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { SlidersHorizontal } from "lucide-react";
+import { CalendarRange, SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 import { ChartCard } from "@/components/charts/ChartCard";
 import {
@@ -13,13 +13,14 @@ import {
   SwatchInline,
 } from "@/components/charts/charts";
 import { useChartTheme } from "@/components/charts/EChart";
-import { LoadError, Loading, NoData } from "@/components/empty";
+import { LoadError, NoData, PageSkeleton } from "@/components/empty";
 import { ExportButton } from "@/components/export-dialog";
-import { PageHeader } from "@/components/layout";
+import { PageHeader, TopBarActions } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { fmtNum2 } from "@/lib/format";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { fmtHour, fmtNum2 } from "@/lib/format";
 import { useLayer } from "@/lib/layer";
 import { q } from "@/lib/queries";
 
@@ -36,8 +37,9 @@ export function UsagePage() {
   const d = useQuery(q.daily(layer));
   const hm = useQuery(q.heatmap(layer));
   const t = useChartTheme();
+  const [pickerOpen, setPickerOpen] = useState(false);
 
-  if (h.isPending) return <Loading />;
+  if (h.isPending) return <PageSkeleton title="Usage" />;
   if (h.error) return <LoadError error={h.error} />;
   if (!h.data.sensor || !h.data.range)
     return (
@@ -64,18 +66,94 @@ export function UsagePage() {
 
   return (
     <>
-      <PageHeader
-        title="Usage"
-        description="All times are the sensor's device clock. Gaps and dropouts are shaded and never drawn as zero."
-      >
+      <PageHeader title="Usage" description="Device clock">
         <ExportButton first={h.data.range?.first} last={h.data.range?.last} />
       </PageHeader>
+      <TopBarActions>
+        <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="sm" aria-label="Date range">
+              <CalendarRange />
+              <span className="hidden tabular-nums lg:inline">
+                {h.data.from && h.data.to ? `${fmtHour(h.data.from)} – ${fmtHour(h.data.to)}` : ""}
+              </span>
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-72">
+            <form
+              className="grid gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setView(null);
+                setRange({ from: fromInput(cur.from), to: fromInput(cur.to) });
+                setDraft(null);
+                setPickerOpen(false);
+              }}
+            >
+              <div className="flex gap-1">
+                {(
+                  [
+                    [7, "Last 7 days"],
+                    [30, "Last 30 days"],
+                    [366, "All"],
+                  ] as const
+                ).map(([n, label]) => (
+                  <Button
+                    key={n}
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="flex-1"
+                    onClick={() => {
+                      preset(n);
+                      setPickerOpen(false);
+                    }}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="from" className="text-xs">
+                  From
+                </Label>
+                <Input
+                  id="from"
+                  type="datetime-local"
+                  step={3600}
+                  className="h-8"
+                  value={cur.from}
+                  onChange={(e) => setDraft({ ...cur, from: e.target.value })}
+                />
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="to" className="text-xs">
+                  To
+                </Label>
+                <Input
+                  id="to"
+                  type="datetime-local"
+                  step={3600}
+                  className="h-8"
+                  value={cur.to}
+                  onChange={(e) => setDraft({ ...cur, to: e.target.value })}
+                />
+              </div>
+              <Button type="submit" size="sm">
+                Show
+              </Button>
+            </form>
+          </PopoverContent>
+        </Popover>
+      </TopBarActions>
 
       <ChartCard
         title="Hourly use"
         term="hourlyUse"
         unit="kWh per hour"
-        description={`${h.data.from} → ${h.data.to}. Scroll or drag the slider to zoom.`}
+        description={
+          h.data.from && h.data.to ? `${fmtHour(h.data.from)} – ${fmtHour(h.data.to)}` : undefined
+        }
         rows={points}
         csvName="coachpotato-hourly"
         columns={[
@@ -96,77 +174,23 @@ export function UsagePage() {
         ]}
         legend={<HourlyLegend />}
         actions={
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setView(null);
-              setRange({ from: fromInput(cur.from), to: fromInput(cur.to) });
-              setDraft(null);
-            }}
-          >
-            <div className="grid gap-1">
-              <Label htmlFor="from" className="text-xs">
-                From
-              </Label>
-              <Input
-                id="from"
-                type="datetime-local"
-                step={3600}
-                className="h-8 w-56"
-                value={cur.from}
-                onChange={(e) => setDraft({ ...cur, from: e.target.value })}
-              />
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor="to" className="text-xs">
-                To
-              </Label>
-              <Input
-                id="to"
-                type="datetime-local"
-                step={3600}
-                className="h-8 w-56"
-                value={cur.to}
-                onChange={(e) => setDraft({ ...cur, to: e.target.value })}
-              />
-            </div>
-            <Button type="submit" size="sm" variant="secondary">
-              Show
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => preset(7)}>
-              7 d
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => preset(30)}>
-              30 d
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => preset(366)}>
-              All
-            </Button>
-            <Button type="button" size="sm" variant="outline" asChild>
-              <Link
-                to="/adjustments"
-                search={{
-                  from: view?.from ?? h.data.from ?? undefined,
-                  to: view?.to ?? h.data.to ?? undefined,
-                }}
-                title="Open Adjustments with the hours in view"
-              >
-                <SlidersHorizontal /> Adjust this range
-              </Link>
-            </Button>
-          </form>
+          <Button type="button" size="sm" variant="outline" asChild>
+            <Link
+              to="/adjustments"
+              search={{
+                from: view?.from ?? h.data.from ?? undefined,
+                to: view?.to ?? h.data.to ?? undefined,
+              }}
+              title="Open Adjustments with the hours in view"
+            >
+              <SlidersHorizontal /> Adjust this range
+            </Link>
+          </Button>
         }
+        loading={h.isFetching && !points.length}
+        empty={!points.length && !h.isFetching}
       >
-        {h.isFetching && !points.length ? (
-          <Loading />
-        ) : (
-          <HourlyChart
-            points={points}
-            bands={bands}
-            onRange={(from, to) => setView({ from, to })}
-          />
-        )}
+        <HourlyChart points={points} bands={bands} onRange={(from, to) => setView({ from, to })} />
       </ChartCard>
 
       <div className="mt-4 grid gap-4">
@@ -174,9 +198,9 @@ export function UsagePage() {
           title="Daily use"
           term="dailyUse"
           unit="kWh per day"
-          description="Measured hours only, with a 7-day mean."
           rows={days}
           csvName="coachpotato-daily"
+          loading={!d.data}
           columns={[
             { key: "date", label: "Date", value: (r) => r.date },
             {
@@ -203,16 +227,16 @@ export function UsagePage() {
             </>
           }
         >
-          {d.data ? <DailyChart days={days} /> : <Loading />}
+          <DailyChart days={days} />
         </ChartCard>
 
         <ChartCard
           title="Calendar"
           term="calendarHeatmap"
           unit="kWh per day"
-          description="One year of daily use; the stronger the colour, the more energy."
           rows={days}
           csvName="coachpotato-calendar"
+          loading={!d.data}
           columns={[
             { key: "date", label: "Date", value: (r) => r.date },
             {
@@ -226,16 +250,17 @@ export function UsagePage() {
           ]}
           legend={<SwatchHatch kind="gap" label="No measured hours" />}
         >
-          {d.data ? <CalendarHeatmap days={days} metric="kwh" /> : <Loading />}
+          <CalendarHeatmap days={days} metric="kwh" />
         </ChartCard>
 
         <ChartCard
           title="Load shape"
           term="loadShape"
           unit="kWh per hour"
-          description="Every hour of the year: date across, hour of day down. Shows timers, heating and overnight loads."
           rows={hm.data?.cells ?? []}
           csvName="coachpotato-load-shape"
+          loading={!hm.data}
+          height={420}
           columns={[
             { key: "date", label: "Date", value: (r) => hm.data?.dates?.[r[0]] ?? "" },
             { key: "hour", label: "Hour", value: (r) => r[1], numeric: true },
@@ -249,11 +274,7 @@ export function UsagePage() {
           ]}
           legend={<SwatchHatch kind="gap" label="No usable value (gap, dropout or excluded)" />}
         >
-          {hm.data?.dates ? (
-            <HourDayHeatmap dates={hm.data.dates} cells={hm.data.cells ?? []} />
-          ) : (
-            <Loading />
-          )}
+          <HourDayHeatmap dates={hm.data?.dates ?? []} cells={hm.data?.cells ?? []} />
         </ChartCard>
       </div>
     </>

@@ -6,9 +6,9 @@
 import { LOG_CATEGORIES, LOG_LEVELS, LOG_SOURCES } from "@coachpotato/schema";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Download, Pause, Play, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Download, Pause, Play, ScrollText, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { LoadError, Loading } from "@/components/empty";
+import { EmptyState, LoadError, Loading } from "@/components/empty";
 import { InfoTip } from "@/components/info-tip";
 import { PageHeader } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
@@ -71,9 +71,12 @@ export function ActivityPage({ tab, requestId }: { tab: "audit" | "logs"; reques
     <>
       <PageHeader
         title="Activity"
-        description="Audit: who changed what (permanent, tamper-evident). Logs: what the server and browsers did (rotated)."
+        description="Audit: who changed what · Logs: what the server and browsers did"
       />
-      <nav aria-label="Activity" className="mb-4 flex gap-1 border-b">
+      <nav
+        aria-label="Activity"
+        className="bg-muted text-muted-foreground mb-4 inline-flex h-9 items-center rounded-lg p-[3px]"
+      >
         {(
           [
             ["audit", "Audit", "/activity/audit"],
@@ -85,10 +88,10 @@ export function ActivityPage({ tab, requestId }: { tab: "audit" | "logs"; reques
             to={to}
             aria-current={tab === id ? "page" : undefined}
             className={cn(
-              "-mb-px border-b-2 px-3 py-2 text-sm font-medium",
+              "inline-flex h-full items-center rounded-md px-3 text-sm font-medium",
               tab === id
-                ? "border-primary text-foreground"
-                : "text-muted-foreground hover:text-foreground border-transparent",
+                ? "bg-background text-foreground shadow-sm dark:bg-input/30"
+                : "hover:text-foreground",
             )}
           >
             {label}
@@ -243,7 +246,7 @@ function AuditTab() {
       ) : list.error ? (
         <LoadError error={list.error} />
       ) : entries.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No audit entries match these filters.</p>
+        <EmptyState icon={ScrollText} title="No audit entries match these filters" />
       ) : (
         <ol aria-label="Audit timeline" className="space-y-5">
           {days.map(([day, rows]) => (
@@ -526,9 +529,9 @@ function LogsTab({ requestId }: { requestId?: string }) {
       ) : list.error ? (
         <LoadError error={list.error} />
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="max-h-[70vh] overflow-auto rounded-lg border">
           <table aria-label="Logs" className="w-full text-left text-sm">
-            <thead className="bg-muted/50 text-muted-foreground text-xs">
+            <thead className="bg-muted text-muted-foreground sticky top-0 z-10 text-xs">
               <tr>
                 <th className="px-3 py-2 font-medium">Time</th>
                 <th className="px-3 py-2 font-medium">Source</th>

@@ -8,7 +8,7 @@ import { Check, Copy, KeyRound, Link2, UserPlus, X } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { type Col, DataTable } from "@/components/data-table";
-import { LoadError, Loading } from "@/components/empty";
+import { LoadError, PageSkeleton } from "@/components/empty";
 import { PageHeader } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -185,7 +185,7 @@ export function UsersPage() {
     onError,
   });
 
-  if (users.isPending || invites.isPending) return <Loading />;
+  if (users.isPending || invites.isPending) return <PageSkeleton title="Users" />;
   if (users.isError) return <LoadError error={users.error} />;
   if (invites.isError) return <LoadError error={invites.error} />;
   const myId = me.data?.user.id;
@@ -313,12 +313,12 @@ export function UsersPage() {
     <>
       <PageHeader
         title="Users"
-        description="Admins manage everything, editors import and adjust data, viewers read. Users are disabled, never deleted. Every change here is in the audit log."
+        description="Admins manage everything · editors import and adjust · viewers read"
       />
       <div className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2 text-base">
               <Link2 className="size-4" /> Invite someone
             </CardTitle>
           </CardHeader>
@@ -328,20 +328,16 @@ export function UsersPage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>People</CardTitle>
+            <CardTitle className="text-base">People</CardTitle>
           </CardHeader>
           <CardContent>
-            <DataTable rows={users.data.users} cols={userCols} label="Users" />
-            <p className="text-muted-foreground mt-3 text-xs">
-              Disabling ends the user's sessions at once. The last active admin can't be disabled or
-              demoted. A reset link lets the user choose a new password and clears a lockout.
-            </p>
+            <DataTable rows={users.data.users} cols={userCols} label="Users" filter />
           </CardContent>
         </Card>
         {invites.data.invites.length ? (
           <Card>
             <CardHeader>
-              <CardTitle>Open invites</CardTitle>
+              <CardTitle className="text-base">Open invites</CardTitle>
             </CardHeader>
             <CardContent>
               <DataTable rows={invites.data.invites} cols={inviteCols} label="Open invites" />

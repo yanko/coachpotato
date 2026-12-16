@@ -22,10 +22,7 @@ test("Activity: audit diff, request drill-down, live logs with Pause", async ({ 
   expect((await saved).status()).toBe(200);
 
   // Audit: the sentence, the diff, the request link.
-  await page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Activity" })
-    .click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Audit" }).click();
   await expect(page).toHaveURL(/\/activity\/audit$/);
   await expect(page.getByTestId("audit-chain")).toContainText("Chain intact");
   await page.getByLabel("Category").selectOption("settings");
@@ -88,12 +85,12 @@ test("Activity: audit diff, request drill-down, live logs with Pause", async ({ 
   // short name rather than its whole text.
   await page.getByLabel("Category").selectOption("interaction");
   await expect(
-    page.getByTestId("log-row").filter({ hasText: /Clicked "Activity" \(link\) on \/settings/ }),
+    page.getByTestId("log-row").filter({ hasText: /Clicked "Audit" \(link\) on \/settings/ }),
   ).toHaveCount(1);
   await expect(
     page.getByTestId("log-row").filter({ hasText: /Clicked "Audit entry #\d+" \(button\)/ }),
   ).toHaveCount(1);
-  await expect(page.getByTestId("log-row").filter({ hasText: "ActivityActivity" })).toHaveCount(0);
+  await expect(page.getByTestId("log-row").filter({ hasText: "AuditAudit" })).toHaveCount(0);
 
   // Put the setting back so later specs see defaults.
   await page.request.put("/api/settings/logs.retentionDays", {

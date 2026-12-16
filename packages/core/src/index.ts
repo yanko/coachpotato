@@ -1,4 +1,5 @@
 export * from "./analytics/coach.ts";
+export * from "./analytics/compare.ts";
 export * from "./analytics/layers.ts";
 export * from "./analytics/offset.ts";
 export * from "./analytics/plans.ts";

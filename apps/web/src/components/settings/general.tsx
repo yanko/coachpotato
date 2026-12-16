@@ -19,7 +19,7 @@ function InstanceName() {
   return (
     <SettingCard
       title="Instance name"
-      description="Shown in backup file names. Factory reset asks you to type it."
+      description="Shown in backup file names"
       isDefault={s.isDefault}
       updated={s.updated}
       onReset={() => s.reset().then(() => setDraft(null))}
@@ -64,7 +64,7 @@ function LocationSetting() {
   return (
     <SettingCard
       title="Location"
-      description="For the weather comparison in a later phase. Optional; nothing is looked up yet."
+      description="Optional; not used yet"
       isDefault={s.isDefault}
       updated={s.updated}
       onReset={() => s.reset().then(() => setDraft(null))}
@@ -130,7 +130,7 @@ function CompleteThreshold() {
   return (
     <SettingCard
       title="Complete month"
-      description="A month counts as complete, and goes into plan totals and the cheapest-plan pick, when at least this share of its hours has a counted reading."
+      description="Share of hours a month needs to count as complete"
       isDefault={s.isDefault}
       updated={s.updated}
       onReset={() => s.reset().then(() => setDraft(null))}
@@ -259,7 +259,7 @@ function SensorCard({ s }: { s: SensorView }) {
   return (
     <SettingCard
       title={`${s.name} (${s.externalId})`}
-      description={`${s.kind === "ct" ? "Efergy CT clamp" : "Hydro One meter"}. Saving re-derives this sensor's readings and data-quality findings from the raw rows.`}
+      description={`${s.kind === "ct" ? "Efergy CT clamp" : "Hydro One meter"} · saving re-derives its readings`}
     >
       <form
         className="grid gap-4 sm:grid-cols-2"

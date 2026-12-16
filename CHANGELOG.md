@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Changed
+- UI refresh in the shadcn/ui dashboard style. No feature, API or data changes.
+  - Collapsible left sidebar in groups (Overview, Data, Activity, Settings): icons when collapsed (Ctrl/⌘ B), a sheet on phones; role-based hiding unchanged.
+  - Top bar with a breadcrumb, the data layer, the theme toggle and a user menu (account, sign out). Usage's date range moved there, as a range button with presets.
+  - KPI cards: a short label with its ⓘ, a big number and one short line. Explanations live in the glossary, on every page. The Dashboard's average per measured day shows the last 30 days against the 30 before.
+  - Chart cards: title, unit and ⓘ, with Chart/Table/CSV always top-right (icon-only on phones); skeletons while loading; "No data yet — import a file" instead of a blank chart.
+  - Charts use the page font and the app's popover style for tooltips, in light and dark.
+  - Data health's issues and flags are a compact table (type, count, hours, kWh affected, excluded).
+  - Tables have a sticky header, sortable columns, a filter box and pages of 25 rows.
+  - Settings tabs and the Activity tabs use the same tab style.
+
 ### Fixed
 - Browser click logs name a control once ("Activity", not "ActivityActivity") and an audit row as "Audit entry #N" instead of its whole text.
 - Audit wording: a password reset from the command line names the account once ("The command line reset the password of “…”."), and a sensor clock change names the sensor.

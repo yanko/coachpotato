@@ -55,6 +55,13 @@ export const GLOSSARY = {
       "The power that never switches off (fridge, standby, network gear): the 5th percentile of the 00:00–05:00 hours of the last 30 days, in watts.",
     long: "Using a low percentile of night hours rather than the minimum keeps one odd reading from setting it.",
   },
+  recentChange: {
+    group: "Usage",
+    term: "Last 30 days vs the 30 before",
+    short:
+      "Average per measured day over the last 30 days of data, and how it changed against the 30 days before them. Shown only when both periods have at least half their hours measured.",
+    long: "Calendar days of data, not today's date: if the newest import ends last month, so do these windows. Higher use isn't marked good or bad.",
+  },
   peakHour: {
     group: "Usage",
     term: "Peak hour",
@@ -202,6 +209,7 @@ export const GLOSSARY = {
     long: "Scaling keeps a half-measured month from looking cheaper than it was: the threshold shrinks with the share of hours measured.",
   },
   monthlyCostByPlan: {
+    long: "A month with under 90 % of its hours measured is faded and marked *: its real cost was higher, so it doesn't decide the cheapest plan.",
     group: "Costs and plans",
     term: "Monthly cost by plan",
     short:
@@ -212,6 +220,7 @@ export const GLOSSARY = {
     term: "Cheapest plan",
     short:
       "Decided on complete months only. If any hour has no price, no plan is named: hours without a price would add nothing to that plan's cost.",
+    long: "A complete month has at least 90 % of its hours measured. The totals are energy charges only, at the prices in Settings, and not a yearly figure: the complete months may be mostly one season, so scaling them to a year would mislead.",
   },
   touSplit: {
     group: "Costs and plans",
@@ -321,7 +330,7 @@ export const GLOSSARY = {
     term: "Clock check",
     short:
       "Compares the clamp with the meter hour by hour under each possible clock setting and suggests the one that lines up best.",
-    long: "The E-Max clock ignores daylight saving. A wrong clock setting shifts every hour into the wrong price period.",
+    long: "The E-Max clock ignores daylight saving. A wrong clock setting shifts every hour into the wrong price period. The meter can measure more than the clamp (a shared meter): only the timing has to agree.",
   },
   correlationR: {
     group: "Clock check",

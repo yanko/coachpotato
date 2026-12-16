@@ -2,9 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Trophy } from "lucide-react";
 import { useState } from "react";
 import { ChartCard } from "@/components/charts/ChartCard";
-import { PLAN_NAMES, PlanMonthsChart, TouSplitChart } from "@/components/charts/charts";
+import {
+  PLAN_NAMES,
+  PlanMonthsChart,
+  SwatchInline,
+  TouSplitChart,
+} from "@/components/charts/charts";
 import { useChartTheme } from "@/components/charts/EChart";
-import { LoadError, Loading, NoData } from "@/components/empty";
+import { LoadError, NoData, PageSkeleton } from "@/components/empty";
 import { ExportButton } from "@/components/export-dialog";
 import { InfoTip } from "@/components/info-tip";
 import { PageHeader } from "@/components/layout";
@@ -77,7 +82,7 @@ export function CostsPage() {
       />
     </div>
   );
-  if (sensors.isPending || r.isPending) return <Loading />;
+  if (sensors.isPending || r.isPending) return <PageSkeleton title="Costs & Plans" kpis={3} />;
   if (r.error) return <LoadError error={r.error} />;
   const c = r.data.comparison;
   if (!r.data.sensor || !c)
@@ -94,23 +99,17 @@ export function CostsPage() {
     <>
       <PageHeader
         title="Costs & Plans"
-        description={`${source === "meter" ? "The whole account (utility meter)" : r.data.sensor.name} run through each Ontario RPP plan. Energy (commodity) charges only, before delivery, regulatory, rebate and HST. ${c.pricesAsOf ? `All hours priced at the prices in effect from ${c.pricesAsOf}.` : "Each hour priced at the prices in effect at the time."}`}
+        description={`${source === "meter" ? "The whole account (utility meter)" : r.data.sensor.name} · energy charges only · ${c.pricesAsOf ? `prices from ${c.pricesAsOf}` : "prices at the time"}`}
       >
-        <div className="flex flex-wrap items-end gap-2">
-          {controls}
-          <ExportButton />
-        </div>
+        <ExportButton />
       </PageHeader>
+      <div className="mb-4">{controls}</div>
 
       {source === "clamp" && subUnitOnMeter ? (
         <Alert className="mb-4" data-testid="clamp-informational">
           <AlertTitle>
             Coach house only — informational; the plan applies to the whole account
           </AlertTitle>
-          <AlertDescription>
-            The clamp measures one part of what the meter bills. Hydro One prices the whole account
-            on one plan, so pick the plan on Account (meter).
-          </AlertDescription>
         </Alert>
       ) : null}
 
@@ -122,8 +121,7 @@ export function CostsPage() {
             {unpriced
               .map((p) => `${PLAN_NAMES[p]}: ${fmtNum2(c.unpricedKwh[p])} kWh unpriced`)
               .join(" · ")}
-            . Coach Potato never guesses a tariff; those hours add $0, so no plan is named cheapest.
-            Add the missing prices in Settings (Phase 6), or switch to current prices.
+            . Add them in Settings.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -133,11 +131,11 @@ export function CostsPage() {
           <Card
             key={p}
             className={cn(
-              "gap-1 px-5 py-4",
+              "from-primary/[0.03] to-card dark:to-card gap-2 bg-gradient-to-t px-5 py-4 dark:from-white/[0.02]",
               c.cheapest === p && "ring-2 ring-[var(--status-good)]",
             )}
           >
-            <div className="flex items-center justify-between gap-2 text-sm">
+            <div className="text-muted-foreground flex items-center justify-between gap-2 text-sm">
               <span className="inline-flex items-center gap-2">
                 <span
                   aria-hidden
@@ -156,25 +154,25 @@ export function CostsPage() {
                 </span>
               ) : null}
             </div>
-            <div className="text-2xl font-semibold tabular-nums" data-testid={`plan-${p}`}>
+            <div
+              className="text-3xl font-semibold tracking-tight tabular-nums"
+              data-testid={`plan-${p}`}
+            >
               {fmtCents(c.complete[p])}
             </div>
             <div className="text-muted-foreground text-xs">
-              {c.complete.months} complete months ({fmtNum2(c.complete.kwh)} kWh) · all months{" "}
-              {fmtCents(c.all[p])}
+              {c.complete.months} complete months · all months {fmtCents(c.all[p])}
             </div>
           </Card>
         ))}
       </div>
       <p className="text-muted-foreground mt-2 text-xs">
-        Complete months: {fmtMonthList(c.months.filter((m) => !m.incomplete).map((m) => m.month))}.
-        "All months" = every imported month,{" "}
+        Complete: {fmtMonthList(c.months.filter((m) => !m.incomplete).map((m) => m.month))} · all
+        months:{" "}
         {c.months.length
           ? `${fmtMonth(c.months[0]?.month ?? "")} – ${fmtMonth(c.months.at(-1)?.month ?? "")}`
-          : "—"}
-        . The winner is decided on months with ≥ {fmtPct(c.threshold)} coverage only. {incomplete}{" "}
-        month{incomplete === 1 ? " is" : "s are"} incomplete and marked *. Tiered thresholds are
-        scaled by each month's coverage (unscaled total: {fmtCents(c.tieredUnscaled)}).
+          : "—"}{" "}
+        · {incomplete} incomplete (*, under {fmtPct(c.threshold)})
       </p>
 
       <ChartCard
@@ -182,9 +180,11 @@ export function CostsPage() {
         title="Monthly cost by plan"
         term="monthlyCostByPlan"
         unit="$ CAD"
-        description="Faded bars and * = month under 90 % coverage: real cost was higher."
         rows={c.months}
         csvName="coachpotato-plan-comparison"
+        legend={PLANS.map((p, i) => (
+          <SwatchInline key={p} color={t.series[i] ?? t.text} label={PLAN_NAMES[p]} />
+        ))}
         columns={[
           {
             key: "month",
@@ -248,9 +248,12 @@ export function CostsPage() {
         title="Time-of-use split"
         term="touSplit"
         unit="kWh per month"
-        description={`Off-peak ${fmtPct(c.touSplit.off)} · mid-peak ${fmtPct(c.touSplit.mid)} · on-peak ${fmtPct(c.touSplit.on)} of measured use.`}
+        description={`Off ${fmtPct(c.touSplit.off)} · mid ${fmtPct(c.touSplit.mid)} · on ${fmtPct(c.touSplit.on)}`}
         rows={c.months}
         csvName="coachpotato-tou-split"
+        legend={(["Off-peak", "Mid-peak", "On-peak"] as const).map((n, i) => (
+          <SwatchInline key={n} color={t.series[i] ?? t.text} label={n} />
+        ))}
         columns={[
           { key: "month", label: "Month", value: (m) => m.month, format: (m) => fmtMonth(m.month) },
           {

@@ -40,17 +40,18 @@ test("first-run admin → upload 3 CSVs → coverage and issue groups", async ({
   // Health = coverage of the last 12 months (8,760 h), the data spans a little less.
   await expect(line).toContainText("92.7");
   await expect(line).toContainText("3 issues, 1 flag to review");
-  // The counts in the sentence are the cards listed under them (SPEC §4.2).
-  const issues = page.getByRole("list", { name: "Issues", exact: true });
-  const flags = page.getByRole("list", { name: "Flags to review" });
-  await expect(issues.getByRole("listitem")).toHaveCount(3);
-  await expect(flags.getByRole("listitem")).toHaveCount(1);
+  // The counts in the sentence are the rows of the table under it (SPEC §4.2).
+  const groups = page.getByRole("table", { name: "Issues and flags" });
+  await expect(groups.locator('[data-class="issue"]')).toHaveCount(3);
+  await expect(groups.locator('[data-class="flag"]')).toHaveCount(1);
   for (const kind of ["gap", "dropout", "duplicate"]) {
-    await expect(issues.getByTestId(`issue-group-${kind}`)).toBeVisible();
+    await expect(groups.getByTestId(`issue-group-${kind}`)).toHaveAttribute("data-class", "issue");
   }
-  await expect(flags.getByTestId("issue-group-suspect_edge")).toContainText("2 excluded");
-  await expect(page.getByTestId("issue-group-dropout")).toContainText("339 h with no real reading");
-  await expect(page.getByTestId("issue-group-gap")).toContainText("189 h with no reading");
+  const edges = groups.getByTestId("issue-group-suspect_edge");
+  await expect(edges).toHaveAttribute("data-class", "flag");
+  await expect(edges.getByRole("cell").last()).toHaveText("2"); // excluded from totals
+  await expect(page.getByTestId("issue-group-dropout")).toContainText("339 h");
+  await expect(page.getByTestId("issue-group-gap")).toContainText("189 h");
 
   await page.getByRole("button", { name: "Go to the dashboard" }).click();
   await expect(page).toHaveURL(/\/$/);
@@ -82,6 +83,7 @@ test("sign out and back in; wrong password is refused", async ({ page }) => {
   await page.getByLabel("Password").fill(ADMIN.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/$/);
-  await page.getByRole("button", { name: /Sign out/ }).click();
+  await page.getByRole("button", { name: "User menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login/);
 });

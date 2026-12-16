@@ -501,8 +501,9 @@ export function PlanMonthsChart({ c, height = 320 }: { c: PlanComparison; height
     const plans = ["tou", "ulo", "tiered"] as const;
     return {
       textStyle: b.textStyle,
-      legend: { ...b.legend, top: 0 },
-      grid: { left: 56, right: 16, top: 36, bottom: 40 },
+      // The card's HTML legend names the series (it wraps cleanly on a phone).
+      legend: { show: false },
+      grid: { left: 56, right: 16, top: 28, bottom: 40 },
       tooltip: {
         ...b.tooltip,
         trigger: "axis",
@@ -528,7 +529,7 @@ export function PlanMonthsChart({ c, height = 320 }: { c: PlanComparison; height
         name: PLAN_NAMES[p],
         type: "bar",
         barGap: "10%",
-        // Series-level colour feeds the legend; per-bar styles only add the fade.
+        // Series-level colour feeds the tooltip; per-bar styles only add the fade.
         itemStyle: { color: t.series[i] },
         data: c.months.map((m) => ({
           value: Math.round(m[p]) / 100,
@@ -556,8 +557,9 @@ export function TouSplitChart({ c, height = 300 }: { c: PlanComparison; height?:
     ] as const;
     return {
       textStyle: b.textStyle,
-      legend: { ...b.legend, top: 0 },
-      grid: { left: 56, right: 16, top: 36, bottom: 40 },
+      // The card's HTML legend names the series (it wraps cleanly on a phone).
+      legend: { show: false },
+      grid: { left: 56, right: 16, top: 28, bottom: 40 },
       tooltip: {
         ...b.tooltip,
         trigger: "axis",

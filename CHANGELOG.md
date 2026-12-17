@@ -19,7 +19,7 @@ All notable changes to this project are documented here. The format is based on 
   - `CLIENT_LOG_RATE_PER_MIN` sets the browser-log rate limit (default 60).
 
 ### Changed
-- The Dashboard's cheapest plan is always the clamp's; with meter data a second line gives the whole account. Costs & Plans opens on the clamp too. Importing the meter no longer changes what either shows.
+- Plan advice without meter data: the Dashboard and Costs & Plans show the clamp's own comparison, labelled "coach house only — estimate; the plan applies to the whole account". With meter data they still lead with the whole account.
 - The fit of delivery rates to the bills is robust to one bad bill and needs at least 3 bills.
 
 ### Planned

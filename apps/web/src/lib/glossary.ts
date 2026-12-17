@@ -369,12 +369,6 @@ export const GLOSSARY = {
     short:
       "The price plan your account is billed on. Estimated energy uses its price for each hour (Tiered: the first-tier price).",
   },
-  accountPlans: {
-    group: "Costs and plans",
-    term: "Whole account",
-    short:
-      "The same plan comparison on the Hydro One meter, i.e. main house and coach house together.",
-  },
   hydroOneDownload: {
     group: "Bills",
     term: "Download from Hydro One",

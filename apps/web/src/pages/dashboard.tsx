@@ -54,7 +54,6 @@ export function DashboardPage() {
   const ov = o.data.overview;
   const l12 = ov.last12;
   const costs = o.data.costs;
-  const account = o.data.accountCosts;
   const lowCoverage = (l12?.coverage ?? 0) < 0.9;
   const days = d.data?.days ?? [];
   const cheapest = costs?.cheapest;
@@ -154,11 +153,22 @@ export function DashboardPage() {
               <>
                 <p className="flex flex-wrap items-center gap-2 text-2xl font-semibold">
                   {PLAN_NAMES[cheapest]}
-                  <ProvenanceBadge
-                    kind="estimated"
-                    why="Clamp kWh × the published prices of each plan"
-                  />
+                  {costs.source === "sensor" && costs.subUnit ? (
+                    <ProvenanceBadge
+                      kind="estimated"
+                      why="Coach-house kWh only; the plan applies to the whole account"
+                    />
+                  ) : null}
                 </p>
+                {costs.source === "account" ? (
+                  <p className="text-sm font-medium" data-testid="dashboard-plan-scope">
+                    for the whole Hydro One account
+                  </p>
+                ) : costs.subUnit ? (
+                  <p className="text-sm font-medium" data-testid="dashboard-plan-scope">
+                    coach house only — estimate; the plan applies to the whole account
+                  </p>
+                ) : null}
                 <p className="text-muted-foreground text-sm">
                   {costs.complete.months} complete months · {fmtNum2(costs.complete.kwh)} kWh
                 </p>
@@ -174,20 +184,6 @@ export function DashboardPage() {
                   {fmtMonthList(completeMonths)} · energy only · prices{" "}
                   {costs.pricesAsOf ?? "of the time"}
                 </p>
-                {account?.cheapest ? (
-                  <p className="border-t pt-2 text-sm" data-testid="dashboard-plan-account">
-                    <span className="inline-flex items-center gap-1 font-medium">
-                      Whole account <InfoTip term="accountPlans" />
-                    </span>
-                    : {PLAN_NAMES[account.cheapest]} ·{" "}
-                    <span className="tabular-nums">
-                      {fmtCents(account.complete[account.cheapest])}
-                    </span>{" "}
-                    <span className="text-muted-foreground">
-                      over {account.complete.months} complete months
-                    </span>
-                  </p>
-                ) : null}
               </>
             ) : (
               <p className="text-muted-foreground text-sm">No plan picked yet.</p>

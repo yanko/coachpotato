@@ -41,10 +41,11 @@ export function CostsPage() {
   const meter = sensors.data?.sensors.find((x) => x.kind === "meter");
   const clamp = sensors.data?.sensors.find((x) => x.kind === "ct");
   const clampName = clamp?.name ?? "Clamp";
-  // EFC-10: the page opens on the clamp whether or not the meter is there, so an import never
-  // changes what it shows; the whole account (meter) is one click away.
-  const subUnitOnMeter = !!meter && clamp?.settings.role === "sub_unit";
-  const source = picked ?? "clamp";
+  // EFC-10: the price plan applies to the whole account, so with meter data the page leads with
+  // the meter; the clamp-only comparison is the fallback (and stays one click away).
+  const subUnit = clamp?.settings.role === "sub_unit";
+  const subUnitOnMeter = !!meter && subUnit;
+  const source = picked ?? (subUnitOnMeter ? "meter" : "clamp");
   const r = useQuery({
     ...q.costs(layer, basis, prices, source === "meter" ? meter?.id : undefined),
     enabled: !sensors.isPending,
@@ -81,11 +82,13 @@ export function CostsPage() {
           { value: "cleaned", label: "Incl. suspect edges" },
         ]}
       />
-      <ProvenanceBadge
-        kind="estimated"
-        className="mb-2"
-        why="kWh × each plan's published prices; delivery and taxes left out"
-      />
+      {source === "clamp" && subUnit ? (
+        <ProvenanceBadge
+          kind="estimated"
+          className="mb-2"
+          why="Coach-house kWh only; the plan applies to the whole account"
+        />
+      ) : null}
     </div>
   );
   if (sensors.isPending || r.isPending) return <PageSkeleton title="Costs & Plans" kpis={3} />;
@@ -111,12 +114,16 @@ export function CostsPage() {
       </PageHeader>
       <div className="mb-4">{controls}</div>
 
-      {source === "clamp" && subUnitOnMeter ? (
+      {source === "clamp" && subUnit ? (
         <Alert className="mb-4" data-testid="clamp-informational">
           <AlertTitle>
-            Coach house only. The plan applies to the whole account: pick Account (meter) above to
-            compare it.
+            coach house only — estimate; the plan applies to the whole account
           </AlertTitle>
+          {meter ? null : (
+            <AlertDescription>
+              Import the Hydro One Green Button file to compare plans on the whole account.
+            </AlertDescription>
+          )}
         </Alert>
       ) : null}
 

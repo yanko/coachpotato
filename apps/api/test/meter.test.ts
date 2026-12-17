@@ -91,16 +91,16 @@ describe("meter analytics and clock check", () => {
 });
 
 describe("plan advice on a shared meter (EFC-10)", () => {
-  it("always compares plans on the clamp; adds the whole account when the meter is there", {
+  it("leads with the whole account when the meter has data; the clamp is the fallback", {
     timeout: 20_000,
   }, async () => {
     const { app } = await makeApp();
     const s = await setupAdmin(app);
     const get = async (url: string) => (await app.inject({ url, headers: s.headers })).json();
     await upload(app, s, [{ name: "HH.CSV", bytes: fixture("HH.CSV") }]);
-    const clampOnly = await get("/api/analytics/overview");
-    expect(clampOnly.costs.source).toBe("sensor");
-    expect(clampOnly.accountCosts).toBeNull();
+    const clampOnly = (await get("/api/analytics/overview")).costs;
+    // No meter data: the sub-unit clamp's own comparison, flagged as the coach house only.
+    expect(clampOnly).toMatchObject({ source: "sensor", subUnit: true });
 
     await upload(app, s, [
       { name: "gb.xml", bytes: readFileSync(join(SYNTHETIC, "espi-hourly.synthetic.xml")) },
@@ -109,13 +109,11 @@ describe("plan advice on a shared meter (EFC-10)", () => {
     const clamp = sensors.find((x: { kind: string }) => x.kind === "ct");
     const meter = sensors.find((x: { kind: string }) => x.kind === "meter");
     const o = await get("/api/analytics/overview");
-    // Importing the meter doesn't change the card's subject or its numbers.
-    expect(o.costs).toMatchObject({ source: "sensor", sensorId: clamp.id });
-    expect(o.costs.complete).toEqual(clampOnly.costs.complete);
-    expect(o.accountCosts).toMatchObject({ sensorId: meter.id });
+    expect(o.sensor.id).toBe(clamp.id); // the dashboard still shows the clamp's usage
+    expect(o.costs).toMatchObject({ source: "account", sensorId: meter.id });
     const onMeter = (await get(`/api/analytics/costs?sensor=${meter.id}`)).comparison;
-    expect(o.accountCosts.complete).toEqual(onMeter.complete);
-    expect(o.accountCosts.cheapest).toBe(onMeter.cheapest);
+    expect(o.costs.complete).toEqual(onMeter.complete);
+    expect(o.costs.cheapest).toBe(onMeter.cheapest);
 
     await app.inject({
       method: "PATCH",
@@ -123,9 +121,12 @@ describe("plan advice on a shared meter (EFC-10)", () => {
       headers: s.headers,
       payload: { settings: { role: "whole_home" } },
     });
-    const whole = await get("/api/analytics/overview");
-    expect(whole.costs).toMatchObject({ source: "sensor", complete: clampOnly.costs.complete });
-    expect(whole.accountCosts).toBeNull();
+    expect((await get("/api/analytics/overview")).costs).toMatchObject({
+      source: "sensor",
+      subUnit: false,
+      sensorId: clamp.id,
+      complete: clampOnly.complete,
+    });
   });
 });
 

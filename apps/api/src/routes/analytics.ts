@@ -71,17 +71,19 @@ export const analyticsRoutes: FastifyPluginAsyncZod = async (app) => {
       const anyMeter = meterSensor(db);
       // KPIs follow the layer; the health score is always about the data itself (cleaned).
       const o = { ...overview(hours, issues), health: overview(cleaned, issues).health };
-      // EFC-10: plan advice always comes from the clamp (Efergy-first), so an import never switches
-      // the card's subject. A sub-unit on a shared meter also gets the whole account's result.
-      const costs = hours.length ? planComparison(hours, costOptions(db, s, hours)) : null;
-      const meter =
-        s.kind === "ct" && sensorView(s).settings.role === "sub_unit" ? meterSensor(db) : undefined;
+      // EFC-10: the price plan applies to the whole account, so with meter data the plan advice
+      // comes from the meter. Without it, a sub-unit clamp's own comparison is the fallback,
+      // labelled as the coach house only.
+      const subUnit = s.kind === "ct" && sensorView(s).settings.role === "sub_unit";
+      const meter = subUnit ? meterSensor(db) : undefined;
       const meterHours = meter ? loadLayer(db, meter, req.query.layer).hours : [];
       const account =
         meter && meterHours.length
           ? planComparison(meterHours, costOptions(db, meter, meterHours))
           : null;
-      const brief = (c: NonNullable<typeof costs>, sensorId: number) => ({
+      const costs =
+        account || !hours.length ? null : planComparison(hours, costOptions(db, s, hours));
+      const brief = (c: NonNullable<typeof account>, sensorId: number) => ({
         sensorId,
         pricesAsOf: c.pricesAsOf,
         all: c.all,
@@ -113,8 +115,10 @@ export const analyticsRoutes: FastifyPluginAsyncZod = async (app) => {
           meter: anyMeter ? { sensor: anyMeter.name, ...(lastHour(anyMeter.id) ?? {}) } : null,
           lastImport: lastImport ?? null,
         },
-        costs: costs && { source: "sensor" as const, ...brief(costs, s.id) },
-        accountCosts: account && meter ? brief(account, meter.id) : null,
+        costs:
+          account && meter
+            ? { source: "account" as const, subUnit, ...brief(account, meter.id) }
+            : costs && { source: "sensor" as const, subUnit, ...brief(costs, s.id) },
       };
     },
   );

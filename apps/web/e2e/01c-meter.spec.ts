@@ -2,7 +2,7 @@
  * Efergy first, then the Green Button (SPEC §4.14): the coach house is costed from the clamp
  * alone (Estimated); importing the synthetic shared-meter export lists the months it moved,
  * shows the actual bills, proposes the clock (applied by hand on Data Health), turns covered
- * months Billed, and adds the whole account to the plan card without changing its subject.
+ * months Billed, and moves plan advice to the whole account (the plan applies to it).
  */
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
@@ -29,11 +29,15 @@ test("Efergy only → Green Button → moved months, bills, clock proposal, bill
   await expect(page.getByTestId("coach-warnings")).toContainText(
     "Delivery rates (R1) before 2026-01-01 not set",
   );
+  // No meter data yet: the plan card is the coach house's own comparison, labelled as such.
   await page.goto("/");
-  const planCard = page.getByTestId("dashboard-plan-totals");
-  await expect(planCard).toBeVisible();
-  const planBefore = await planCard.textContent();
-  await expect(page.getByTestId("dashboard-plan-account")).toHaveCount(0);
+  await expect(page.getByTestId("dashboard-plan-scope")).toHaveText(
+    "coach house only — estimate; the plan applies to the whole account",
+  );
+  await page.goto("/costs");
+  await expect(page.getByTestId("clamp-informational")).toContainText(
+    "coach house only — estimate; the plan applies to the whole account",
+  );
 
   await page.goto("/imports");
   await expect(page.getByTestId("hydro-one-download")).toHaveAttribute(
@@ -59,9 +63,10 @@ test("Efergy only → Green Button → moved months, bills, clock proposal, bill
   await expect(bills).toContainText("Actual bills, last 4 periods");
   await expect(bills).toContainText("$1,380.87");
   await expect(bills).toContainText("equal billing");
-  // EFC-10: the plan card stays on the clamp; the whole account is a second line.
-  await expect(planCard).toHaveText(planBefore ?? "");
-  await expect(page.getByTestId("dashboard-plan-account")).toContainText("Whole account");
+  // EFC-10: with meter data the plan advice is for the whole account (the plan applies to it).
+  await expect(page.getByTestId("dashboard-plan-scope")).toHaveText(
+    "for the whole Hydro One account",
+  );
   // EFC-8: the clock check's proposal is linked, not applied.
   await expect(page.getByTestId("clock-proposal")).toContainText("UTC−04:00 all year");
 
@@ -96,17 +101,17 @@ test("Efergy only → Green Button → moved months, bills, clock proposal, bill
   await expect(page.getByTestId("actual-bills")).toBeVisible();
   await expect(page.getByTestId("clock-proposal")).toHaveCount(0);
 
-  // Costs still opens on the clamp; the account (meter) is one click away.
-  await page.goto("/costs");
-  await expect(page.getByRole("radio", { name: /\(clamp\)$/ })).toBeChecked();
-  await expect(page.getByTestId("clamp-informational")).toContainText(
-    "The plan applies to the whole account",
-  );
+  // Costs leads with the account (meter); the clamp view is the labelled fallback.
   const req = page.waitForRequest(/\/api\/analytics\/costs\?.*sensor=\d+/);
-  await page.getByRole("radio", { name: "Account (meter)" }).click();
+  await page.goto("/costs");
   await req;
+  await expect(page.getByRole("radio", { name: "Account (meter)" })).toBeChecked();
   await expect(page.getByText(/The whole account \(utility meter\)/)).toBeVisible();
   await expect(page.getByTestId("clamp-informational")).toHaveCount(0);
+  await page.getByRole("radio", { name: /\(clamp\)$/ }).click();
+  await expect(page.getByTestId("clamp-informational")).toContainText(
+    "coach house only — estimate; the plan applies to the whole account",
+  );
 
   // Coach house on the shared meter: the statement, its settings, no calibration for a sub-unit.
   await page.goto("/coach");

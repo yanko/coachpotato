@@ -157,10 +157,11 @@ export interface OverviewResponse {
     meter: { sensor: string; key?: string; startUtc?: string } | null;
     lastImport: { at: string; filename: string } | null;
   };
-  /** EFC-10: plans always compared on the clamp (or the sensor shown). */
-  costs?: (PlanBrief & { source: "sensor" }) | null;
-  /** The whole Hydro One account (the meter) when the clamp is a sub-unit on it. */
-  accountCosts?: PlanBrief | null;
+  /**
+   * EFC-10: "account" = the whole Hydro One account (the meter), used whenever a sub-unit clamp
+   * has meter data; "sensor" = the sensor's own comparison (for a sub-unit: the fallback).
+   */
+  costs?: (PlanBrief & { source: "sensor" | "account"; subUnit: boolean }) | null;
 }
 
 export type PlanBrief = Pick<

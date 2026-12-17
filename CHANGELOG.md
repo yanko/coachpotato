@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- Efergy-first costing (SPEC §4.14): every number works with the Efergy data alone; Hydro One data enriches it and never gates it.
+  - Provenance badges: Measured, Estimated or Billed on the coach-house statement, its KPIs, the plan card and Costs & Plans.
+  - The coach-house statement no longer needs the meter. Unbilled months are Estimated: clamp kWh × the dated RPP price for the account's plan, plus line losses, delivery and regulatory charges, OER and HST. Each row names the rates it used.
+  - Delivery and regulatory rates for estimated hours come from your own rates in Settings, else a robust fit to at least 3 bills, else the new dated, editable Hydro One delivery-rate table (Settings → Delivery rates; UR, R1, R2, seeded from the OEB 2026 rate order with source links). A warning names dates the table doesn't cover.
+  - Billed periods use the meter's hourly prices and each bill's own rates, and show billed − estimate for the same hours.
+  - Rate class and account plan settings.
+  - Clamp gaps can be filled from the weekly pattern (the same hour of the week over ±4 weeks) where the meter can't help; the statement shows kWh by source.
+  - Imports list the months whose coach-house cost or kWh they moved, from what to what and why ("Jan 2026 coach cost: $199.09 estimated → $197.35 billed (now billed)"), in the import result, the audit log and the inbox log.
+  - Two clean slates in Settings → Backups & maintenance, each with its own confirmation built from the live database: "Clear data, keep settings" (deleted / kept lists) and "Reset everything" (every setting current → default; type the instance name). Both write a `pre-clear-data` / `pre-reset-all` backup first and name it.
+  - "Download from Hydro One" button with three steps on the Hydro One data page, Imports and the stale-data banner.
+  - The Dashboard links to the clock check's proposal while one is pending (the clock still changes only when you apply it).
+  - `CLIENT_LOG_RATE_PER_MIN` sets the browser-log rate limit (default 60).
+
+### Changed
+- The Dashboard's cheapest plan is always the clamp's; with meter data a second line gives the whole account. Costs & Plans opens on the clamp too. Importing the meter no longer changes what either shows.
+- The fit of delivery rates to the bills is robust to one bad bill and needs at least 3 bills.
+
 ### Planned
 - Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 

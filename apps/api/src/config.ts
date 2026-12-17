@@ -17,6 +17,8 @@ export interface Config {
   loginLockMinutes: number;
   /** Requests a minute per IP on sign-in, setup, password change and invite/reset links. */
   authRatePerMinute: number;
+  /** Browser log batches a minute per signed-in user (anonymous pages get a sixth of it). */
+  clientLogRatePerMinute: number;
   logLevel: string;
   /** Built web app (apps/web/dist) served on the same port; null when it isn't built. */
   webDist: string | null;
@@ -54,6 +56,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     loginMaxFailed: int(env.LOGIN_MAX_FAILED, 5),
     loginLockMinutes: int(env.LOGIN_LOCK_MINUTES, 15),
     authRatePerMinute: Math.max(1, int(env.AUTH_RATE_PER_MIN, 10)),
+    clientLogRatePerMinute: Math.max(6, int(env.CLIENT_LOG_RATE_PER_MIN, 60)),
     logLevel: env.LOG_LEVEL ?? "info",
     webDist: webDistFrom(env.WEB_DIST),
     backupCopyDir: env.BACKUP_COPY_DIR ? resolve(env.BACKUP_COPY_DIR) : null,

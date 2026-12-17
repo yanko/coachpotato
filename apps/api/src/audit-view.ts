@@ -25,7 +25,8 @@ const CATEGORY_SQL: Record<Exclude<AuditCategory, "system">, string> = {
     "(action LIKE 'setting.%' OR action LIKE 'tariff.%' OR action LIKE 'override.%' OR action IN ('sensor.update', 'sensor.clock.apply'))",
   users: "action LIKE 'user.%'",
   backups: "action LIKE 'backup.%'",
-  maintenance: "(action LIKE 'data.rebuild%' OR action LIKE 'system.factory_reset%')",
+  maintenance:
+    "(action LIKE 'data.rebuild%' OR action LIKE 'system.factory_reset%' OR action LIKE 'system.clear_data%' OR action LIKE 'system.reset_all%')",
 };
 const SYSTEM_SQL = `NOT (${Object.values(CATEGORY_SQL).join(" OR ")})`;
 
@@ -43,7 +44,12 @@ export function auditCategory(action: string): AuditCategory {
     return "settings";
   if (action.startsWith("user.")) return "users";
   if (action.startsWith("backup.")) return "backups";
-  if (action.startsWith("data.rebuild") || action.startsWith("system.factory_reset"))
+  if (
+    action.startsWith("data.rebuild") ||
+    action.startsWith("system.factory_reset") ||
+    action.startsWith("system.clear_data") ||
+    action.startsWith("system.reset_all")
+  )
     return "maintenance";
   return "system";
 }
@@ -203,6 +209,10 @@ export function describeAudit(
       return `The server started${a.version ? ` (version ${str(a.version)})` : ""}.`;
     case "system.factory_reset":
       return `${who} ran a factory reset.`;
+    case "system.clear_data":
+      return `${who} cleared the data and kept the settings${a.safetyBackup ? ` (backup ${str(a.safetyBackup)})` : ""}.`;
+    case "system.reset_all":
+      return `${who} reset everything to defaults${a.safetyBackup ? ` (backup ${str(a.safetyBackup)})` : ""}.`;
     case "request.rejected":
       return `${who}'s request was refused with ${r.statusCode ?? "an error"}${http()}.`;
     case "request.unaudited":

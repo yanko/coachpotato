@@ -13,6 +13,7 @@ import { LoadError, NoData, PageSkeleton } from "@/components/empty";
 import { ExportButton } from "@/components/export-dialog";
 import { InfoTip } from "@/components/info-tip";
 import { PageHeader } from "@/components/layout";
+import { ProvenanceBadge } from "@/components/provenance";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -40,17 +41,17 @@ export function CostsPage() {
   const meter = sensors.data?.sensors.find((x) => x.kind === "meter");
   const clamp = sensors.data?.sensors.find((x) => x.kind === "ct");
   const clampName = clamp?.name ?? "Clamp";
-  // A sub-unit clamp on a shared meter isn't the account: plan advice comes from the meter, so
-  // the page opens on it; the clamp view stays available as information.
+  // EFC-10: the page opens on the clamp whether or not the meter is there, so an import never
+  // changes what it shows; the whole account (meter) is one click away.
   const subUnitOnMeter = !!meter && clamp?.settings.role === "sub_unit";
-  const source = picked ?? (subUnitOnMeter ? "meter" : "clamp");
+  const source = picked ?? "clamp";
   const r = useQuery({
     ...q.costs(layer, basis, prices, source === "meter" ? meter?.id : undefined),
     enabled: !sensors.isPending,
   });
   const t = useChartTheme();
   const controls = (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-end gap-2">
       {meter ? (
         <Segmented
           label="Source"
@@ -80,6 +81,11 @@ export function CostsPage() {
           { value: "cleaned", label: "Incl. suspect edges" },
         ]}
       />
+      <ProvenanceBadge
+        kind="estimated"
+        className="mb-2"
+        why="kWh × each plan's published prices; delivery and taxes left out"
+      />
     </div>
   );
   if (sensors.isPending || r.isPending) return <PageSkeleton title="Costs & Plans" kpis={3} />;
@@ -108,7 +114,8 @@ export function CostsPage() {
       {source === "clamp" && subUnitOnMeter ? (
         <Alert className="mb-4" data-testid="clamp-informational">
           <AlertTitle>
-            Coach house only — informational; the plan applies to the whole account
+            Coach house only. The plan applies to the whole account: pick Account (meter) above to
+            compare it.
           </AlertTitle>
         </Alert>
       ) : null}

@@ -140,6 +140,34 @@ export const CoachRates = z
   })
   .nullable();
 
+export const RateClass = z.enum(["UR", "R1", "R2"]);
+const ratePart = z.number().min(-100).max(1000).nullable();
+
+/** One dated row of Hydro One residential delivery and regulatory rates (SPEC EFC-2). */
+export const DeliveryRateRow = z
+  .object({
+    rateClass: RateClass,
+    effectiveFrom: isoDate,
+    effectiveTo: isoDate.nullable(),
+    serviceChargeMonthly: ratePart,
+    distributionCentsPerKwh: ratePart,
+    transmissionNetworkCentsPerKwh: ratePart,
+    transmissionConnectionCentsPerKwh: ratePart,
+    lossFactor: z.number().min(1).max(1.5).nullable(),
+    wmsCentsPerKwh: ratePart,
+    rrrpCentsPerKwh: ratePart,
+    smeMonthly: ratePart,
+    sssAdminMonthly: ratePart,
+    drpCapMonthly: ratePart,
+    verified: z.boolean(),
+    source: z.string().trim().min(1).max(500),
+    sourceUrl: z.string().trim().max(500).nullable(),
+  })
+  .refine((r) => r.effectiveTo === null || r.effectiveFrom <= r.effectiveTo, {
+    message: "A row must start before it ends",
+  });
+export type DeliveryRateRow = z.infer<typeof DeliveryRateRow>;
+
 export const Location = z.object({
   city: z.string().max(80).nullable(),
   latitude: z.number().min(-90).max(90).nullable(),
@@ -165,6 +193,11 @@ export const SETTINGS = {
   "coach.fixedCharge": CoachFixedCharge,
   "coach.gapEstimation": z.boolean(),
   "coach.rates": CoachRates,
+  /** Hydro One residential rate class (EFC-2). */
+  "delivery.rateClass": RateClass,
+  "delivery.rates": z.array(DeliveryRateRow).max(200),
+  /** The plan the account is billed on; estimated energy uses its prices (EFC-3). */
+  "account.plan": z.enum(["tou", "ulo", "tiered"]),
   "backup.nightly": z.boolean(),
   "backup.hour": z.int().min(0).max(23),
   "backup.keep": z.int().min(1).max(365),

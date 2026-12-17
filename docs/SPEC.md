@@ -243,6 +243,51 @@ Audit and logs are separate. The **audit log** (AUD-1) is permanent and tamper-e
 - *Access:* log and audit reads are admin; `POST /api/logs/client` is public and rate-limited; the route/role matrix covers them.
 - *As built (LOG-1, 2, 4):* `apps/api/src/logs/store.ts` (files `coachpotato-<UTC date>-<part>.ndjson`, a part is at most 10 MB or a fifth of the size cap; ring buffer 5,000 entries; if the folder can't be written, logs stay in memory with one stdout warning), `redact.ts` (LOG-4), `routes/logs.ts`. Fastify's own request logging is replaced by one `request completed` line per request (method, path with query values replaced, status, time), written to stdout and the store; `/api/logs*` and `/api/health` stay off the Logs page. `POST /api/logs/client` (batches of up to 50 events) skips the CSRF token (the Origin check stays) and never writes audit rows, not even for refusals, so a public endpoint can't fill the audit log; 60 requests a minute per signed-in user, 10 per IP before sign-in. The user and role come from the session cookie, never from the event. `apps/web/src/lib/telemetry.ts` captures the browser side.
 
+### 4.14 Efergy-first costing (v0.5.0)
+Every number works with the Efergy data alone; Hydro One data enriches it and never gates it. Built after a clean slate on real data changed figures twice. The diagnosis: the reset silently returned the clamp's clock (UTC−04:00 → EST) and gap estimation (on → off) to their defaults, the Coach house page needed the meter, and the Dashboard's plan card switched from the clamp to the whole account when meter data arrived.
+
+- **EFC-1 Provenance.** Each figure carries a badge: **Measured** (clamp kWh), **Estimated** (computed from published prices and rates, or a gap fill) or **Billed** (from a Hydro One bill and the meter's own hourly prices). A row that mixes billed and estimated hours is Estimated, with the billed share in its tooltip.
+- **EFC-2 Delivery rates table.** A dated, editable table of Hydro One residential delivery and regulatory rates per rate class (UR, R1, R2). Each row holds:
+  - the monthly service charge;
+  - the distribution volume charge (net of credit adjustments);
+  - retail transmission network and connection (¢/kWh, adjusted) and the line loss factor;
+  - WMS (with CBR) and RRRP (¢/kWh, adjusted);
+  - the Smart Metering Entity charge and the standard supply admin charge ($/month);
+  - the Distribution Rate Protection cap ($/month, R1 and R2);
+  - verified, source and source URL.
+
+  Unknown values are `null`. It's stored as the `delivery.rates` setting (audited per change), with `delivery.rateClass` (default R1) and `account.plan` (default TOU; the plan the account is billed on, used for estimated energy). Seeds: OEB rate order EB-2025-0030 (effective 2026-01-01, riders to 2026-12-31) cross-checked with hydroone.com/rates-and-billing.
+- **EFC-3 Estimated costs.** The rates for an estimated hour are $/day + ¢/kWh, from the first of:
+  1. `coach.rates` (Settings);
+  2. a fit to the bills (≥ 3 bills; robust, Huber-weighted least squares of delivery on days and kWh, regulatory on kWh);
+  3. the published table: fixed per day = (service charge, capped by DRP, + SME) × 12 ÷ 365; delivery ¢/kWh = distribution volume + (network + connection) × loss factor, plus line losses = energy × (loss factor − 1); regulatory ¢/kWh = (WMS + RRRP) × loss factor.
+
+  Energy uses the clamp kWh × the dated RPP price for the account's plan and the hour's period (Tiered: the tier-1 price). OER and HST are as before. Each row names the method it used.
+- **EFC-4 Billed costs.** An hour is billed when a bill period covers its date and the meter has that hour: energy at the meter's own hourly price, delivery and regulatory at that bill's own volumetric rates. The bill's rates are (bill delivery − fixed per day × days) ÷ kWh, and regulatory ÷ kWh, with the fixed per day from the method above. Billed rows also show the estimate for the same hours and the difference (estimated vs billed), so the estimate's accuracy is visible.
+- **EFC-5 Rate coverage warning.** When any costed date falls outside the delivery table or the RPP table, the nearest row is used and a warning names the dates, e.g. "Delivery rates after 2026-12-31 not set — check hydroone.com/rates and the OEB".
+- **EFC-6 Coach statement without the meter.** The statement is defined by the clamp's hours (Toronto time through the clamp's clock), not the meter's, so it's available with Efergy data alone; unbilled months appear as Estimated, never blank. The fixed-charge option works the same way. Its kWh share uses the meter where it has the hour, else the measured share over the overlap; with no meter at all, "kWh share" has no value and says so. Main house vs coach house still needs the meter.
+- **EFC-7 Gap estimation.** Clamp gaps (with `coach.gapEstimation` on) take the best available method per hour:
+  1. **estimated (meter)**: the meter minus the main house's [month, hour] profile, as before, where the meter has the hour;
+  2. **estimated (pattern)**: the mean of the same local hour of the week over the surrounding ±4 weeks of measured clamp hours (at least 2 samples).
+
+  An hour with neither stays missing. The statement shows the kWh of each kind.
+- **EFC-8 Clock proposals.** The clock never changes automatically. When the meter correlation suggests another offset, Data Health shows a proposal with the evidence (r per candidate, hours compared); applying it is a click, audited with r. The Dashboard links to the proposal while it's pending.
+- **EFC-9 Import moves.** Imports never change past numbers silently. Around each committed import the API snapshots, per month, the coach-house cost with its provenance and the clamp kWh. The import summary, its audit row and the inbox `.log` list every month that moved, from what to what and why, e.g. "Nov 2026 coach cost: $142.00 estimated → $151.00 billed". Reasons: now billed / no longer billed (provenance changed), new clamp readings (measured kWh changed), gap estimate changed (meter or pattern fills changed), prices or rates (naming the new rate method when it changed, e.g. "rates now: Fit to 4 bills"). Months the import adds are counted, not listed.
+- **EFC-10 Plan card.** The Dashboard's cheapest plan is always the clamp's (Estimated). When meter data exists, a second line gives the whole account's result; the card never switches subject on import.
+- **EFC-11 Two kinds of clean slate.** Both admin-only and audited, both behind their own confirmation screen, and both write a backup first (`…-pre-clear-data.zip` / `…-pre-reset-all.zip`), whose filename the result shows so it can be restored.
+  1. **Clear data, keep settings** removes imported files, readings, raw rows, bills, conflicts, quality issues and overrides. Its confirmation lists, from the live database, "Will be deleted" (counts) and "Will be kept" (the actual values: each sensor's clock, gap estimation, coach options, edited tariff and delivery rate rows, rate class and plan, users, log retention and the rest of the non-default settings). Sensors stay, so a re-import keeps their settings.
+  2. **Reset everything (start from 0)** also returns every setting, the tariff and delivery tables and the sensors to their defaults. Users and the audit log stay. Its confirmation lists every value that will revert (current → default) and needs the instance name typed.
+
+  The audit row records the kept or reverted list. The CLI `factory-reset` (everything, users included) is unchanged.
+- **EFC-12 Download link.** On the Hydro One data page, the Imports page and the stale-data banner, the button "Download from Hydro One" opens https://www.hydroone.com/myaccount/green-button-download-my-data in a new tab (the user signs in there). Three lines say: sign in; the Green Button icon under Account Strength; download up to 24 months and drop the XML here or into the inbox share.
+
+*AC:*
+- Synthetic Efergy-only data gives non-empty costs on every page with Estimated badges.
+- Adding the synthetic Green Button file switches the covered periods to Billed, and the import result lists the moved months.
+- Unit tests cover the calibration fit (≥ 3 bills, robust to one bad bill), pattern gap fill and the rate-table boundary warning.
+- Golden: on the synthetic set, estimated vs billed coach cost for the billed periods is within the tolerance stated in §7.
+- Local-only: the same checks on real data (`pnpm test:real`).
+
 ### 4.12 Live capture (Phase 8) — auto-discover transmitter ids (pending approval). Raw packets kept 7 days. A → W (voltage × calibration) → Wh integrated over `interval`, with missed-packet detection (> 3 × interval). 1-minute and hourly rollups. Live source preferred over USB for overlapping hours. Live page shows W, today's kWh, a sparkline, and the time since the last packet (alert > 5 min).
 
 ### Non-functional
@@ -345,7 +390,10 @@ Shared meter (§4.5), synthetic Green Button export Jan–Apr 2026 (2,879 h, 6 e
 - Clock check: UTC−04:00 r 0.512 > Toronto time 0.386 > EST 0.298 (n 2,649).
 - Overlap at UTC−04:00: 2,649 h, coach 4,165.20 kWh of 7,906.135 kWh (52.68 % of kWh, 53.16 % of energy cost), coach energy $519.96; 61 negative-residual hours.
 - Derived rates: delivery $1.2989/day + 3.1862 ¢/kWh (largest error < $1; the bills were made with $1.15/day + 3.4 ¢/kWh ± $1 noise), regulatory 0.6100 ¢/kWh (made with 0.61).
-- With gap estimation: coach 4,510.48 kWh (345.28 estimated for 230 missing hours; the model's true load was 341.53), usage all-in $656.49; off 3,103.52 kWh / $377.66, mid 597.35 / $104.23, on 809.61 / $174.60. March is marked estimated (74.4 % clamp coverage).
+- Derived rates use a robust (Huber) fit and need at least 3 bills.
+- By bill period, with gap estimation (§4.14): coach 4,510.48 kWh, of which 345.28 estimated (meter) for 230 missing hours (the model's true load was 341.53); off 3,103.52, mid 597.35, on 809.61 kWh. All four periods are Billed; usage all-in $656.42. The March bill period's kWh is Estimated (meter fills).
+- **Estimated vs billed (EFC-4 golden):** the estimate for the same hours (RPP price of the day × line loss, plus rates fitted to the 4 bills) is within **$0.50 per bill period** (largest $0.44) and **$0.10 overall** ($656.49 estimated vs $656.42 billed, 0.01 %). Asserted in `apps/api/test/meter.test.ts`. On the local real export the same check runs at < 3 % per period and < 1 % overall.
+- Efergy alone (§4.14): every month of the clamp's range has a statement row, Estimated, priced from the published R1 table; the clamp starting in December 2025 raises "Delivery rates (R1) before 2026-01-01 not set". Adding the Green Button file turns Jan–Apr Billed and lists every moved month (`apps/api/test/efergy-first.test.ts`, `01c-meter` e2e).
 
 ---
 
@@ -360,6 +408,7 @@ Shared meter (§4.5), synthetic Green Button export Jan–Apr 2026 (2,879 h, 6 e
 7. *(Optional)* **Hydro One auto-sync** (D4): HTTP client first (default mode behind the flag), then the Playwright `coachpotato-sync` fallback sidecar.
 8. *(Optional)* **Live capture** after rtl_433 output is confirmed.
 9. **Observability + import verification (v0.3.0):** §4.13: import delta summary and "Data through" (ING-10), Activity → Audit (AUD-2) and Logs (LOG-1..4), request IDs. *AC:* §4.13; Playwright: an import shows its delta, a forced client error reaches Logs within 5 s, a click shows as an interaction, Pause stops the stream, a viewer gets 403 on Activity, the audit detail diff renders.
+10. **Efergy-first costing (v0.5.0):** §4.14 (EFC-1..12). *AC:* §4.14.
 
 ---
 

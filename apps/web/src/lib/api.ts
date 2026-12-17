@@ -5,15 +5,22 @@
 
 import type {
   Band,
+  CostRow,
   DayPoint,
+  DeliveryRateRow,
   HourlyPoint,
   IssueGroup,
   LayerChanges,
+  MovedFigure,
   OverrideEffect,
   Overview,
   PlanComparison,
+  Provenance,
   QualityClass,
 } from "@coachpotato/core";
+
+export type { CostRow, DeliveryRateRow, MovedFigure, Provenance };
+
 import type { Role, SettingKey, SettingValue } from "@coachpotato/schema";
 import { trackRequest } from "./telemetry";
 
@@ -150,15 +157,19 @@ export interface OverviewResponse {
     meter: { sensor: string; key?: string; startUtc?: string } | null;
     lastImport: { at: string; filename: string } | null;
   };
-  costs?:
-    | (Pick<PlanComparison, "pricesAsOf" | "all" | "complete" | "cheapest" | "unpricedKwh"> & {
-        /** "account": the comparison is on the utility meter (the clamp is a sub-unit on it). */
-        source: "sensor" | "account";
-        sensorId: number;
-        months: { month: string; kwh: number; coverage: number; incomplete: boolean }[];
-      })
-    | null;
+  /** EFC-10: plans always compared on the clamp (or the sensor shown). */
+  costs?: (PlanBrief & { source: "sensor" }) | null;
+  /** The whole Hydro One account (the meter) when the clamp is a sub-unit on it. */
+  accountCosts?: PlanBrief | null;
 }
+
+export type PlanBrief = Pick<
+  PlanComparison,
+  "pricesAsOf" | "all" | "complete" | "cheapest" | "unpricedKwh"
+> & {
+  sensorId: number;
+  months: { month: string; kwh: number; coverage: number; incomplete: boolean }[];
+};
 
 export interface HourlyResponse {
   sensor: SensorView | null;
@@ -235,6 +246,9 @@ export interface ImportResult {
   /** ING-10: per-sensor delta (an estimate on a dry run) and its sentence. */
   delta?: ImportDelta[];
   summary?: string;
+  /** EFC-9: past months whose coach-house figures this import changed, and why. */
+  moved?: MovedFigure[];
+  newMonths?: string[];
 }
 export interface ImportDelta {
   sensor: string;
@@ -340,6 +354,8 @@ export interface BackupInfo {
     | "pre_reset"
     | "pre_rebuild"
     | "pre_migrate"
+    | "pre_clear_data"
+    | "pre_reset_all"
     | "cli";
   appVersion: string;
   instanceName: string;
@@ -442,34 +458,7 @@ export interface PeriodPart {
   allInCad: number;
 }
 
-export interface StatementRow {
-  key: string;
-  label: string;
-  from: string;
-  to: string;
-  days: number;
-  meterHours: number;
-  measuredHours: number;
-  coverage: number;
-  estimated: boolean;
-  coachKwh: number;
-  estimatedKwh: number;
-  meterKwh: number;
-  knownMeterKwh: number;
-  byPeriod: Record<"off" | "mid" | "on", PeriodPart>;
-  energyCad: number;
-  deliveryCad: number;
-  regulatoryCad: number;
-  subtotalCad: number;
-  oerCad: number;
-  hstCad: number;
-  usageAllInCad: number;
-  fixedChargeAccountCad: number;
-  fixedChargeCad: number | null;
-  totalCad: number;
-  kwhShare: number | null;
-  energyCostShare: number | null;
-}
+export type StatementRow = CostRow;
 
 export interface CoachRates {
   deliveryFixedPerDay: number;
@@ -482,15 +471,21 @@ export type CoachReport =
   | {
       available: true;
       clamp: { id: number; name: string };
-      meter: { id: number; name: string };
+      meter: { id: number; name: string } | null;
       clock: Clock;
       estimate: boolean;
+      by: "month" | "bill";
+      billsAvailable: boolean;
+      plan: "tou" | "ulo" | "tiered";
       fixedCharge: {
         mode: "not_included" | "kwh_share" | "half" | "fixed_percent" | "none";
         percent: number | null;
       };
+      /** EFC-3: how estimated hours get delivery and regulatory rates. */
+      rateMethod: "settings" | "fit" | "table";
+      rateClass: "UR" | "R1" | "R2";
       rates: CoachRates | null;
-      ratesSource: "settings" | "bills" | null;
+      ratesSource: "settings" | "bills" | "table";
       derivedRates: (CoachRates & { deliveryMaxErrorCad: number; bills: number }) | null;
       overlap: {
         hours: number;
@@ -499,6 +494,7 @@ export type CoachReport =
         kwhShare: number | null;
         energyCostShare: number | null;
       };
+      warnings: string[];
       mainHouse: {
         negativeResidualHours: number;
         monthly: {
@@ -509,6 +505,41 @@ export type CoachReport =
           estimatedKwh: number;
           unknownHours: number;
         }[];
-      };
-      statement: { rows: StatementRow[]; total: StatementRow } | null;
+      } | null;
+      statement: { rows: StatementRow[]; total: StatementRow };
     };
+
+export interface KeptItem {
+  label: string;
+  value: string;
+}
+export interface RevertItem {
+  label: string;
+  current: string;
+  default: string;
+}
+export interface DataCounts {
+  files: number;
+  readings: number;
+  rawRows: number;
+  bills: number;
+  conflicts: number;
+  qualityIssues: number;
+  overrides: number;
+}
+export interface ClearDataPreview {
+  deleted: DataCounts;
+  kept: KeptItem[];
+}
+export interface ResetAllPreview {
+  deleted: DataCounts & { sensors: number };
+  reverted: RevertItem[];
+  kept: KeptItem[];
+  instanceName: string;
+}
+export interface CleanSlateResult {
+  safetyBackup: string;
+  deleted: DataCounts;
+  kept: KeptItem[];
+  reverted?: RevertItem[];
+}

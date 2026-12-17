@@ -235,6 +235,7 @@ describe("Excel export (ING-9)", () => {
       "Monthly",
       "Plans",
       "Data Quality",
+      "Coach-house", // EFC-6: the statement needs only the clamp
     ]);
     const hourly = wb.getWorksheet("Hourly");
     let kwh = 0;

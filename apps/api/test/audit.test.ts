@@ -166,6 +166,14 @@ describe("AUD-1 every mutating endpoint is audited", () => {
       url: "/api/maintenance/factory-reset",
       payload: { confirm: "not the name" },
     }),
+    "POST /api/maintenance/clear-data": () => ({
+      url: "/api/maintenance/clear-data",
+      payload: { confirm: false },
+    }),
+    "POST /api/maintenance/reset-all": () => ({
+      url: "/api/maintenance/reset-all",
+      payload: { confirm: "not the name" },
+    }),
     "POST /api/control/:command": () => ({ url: "/api/control/backup", payload: {} }),
     "POST /api/invites": () => ({
       url: "/api/invites",

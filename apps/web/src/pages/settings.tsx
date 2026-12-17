@@ -1,6 +1,8 @@
 /** Settings (SPEC §4.9 "editable everything", §4.10 data safety). Tabs live in the URL. */
+
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { PageHeader } from "@/components/layout";
+import { DeliverySettings } from "@/components/settings/delivery";
 import { GeneralSettings, SensorSettings } from "@/components/settings/general";
 import { HolidaySettings } from "@/components/settings/holidays";
 import { MaintenanceSettings, RebuildCard } from "@/components/settings/maintenance";
@@ -13,6 +15,7 @@ export const SETTINGS_TABS = [
   { id: "general", label: "General" },
   { id: "sensors", label: "Sensors" },
   { id: "tariffs", label: "Tariffs" },
+  { id: "delivery", label: "Delivery rates" },
   { id: "holidays", label: "Holidays" },
   { id: "backups", label: "Backups & maintenance" },
 ] as const;
@@ -51,6 +54,7 @@ export function SettingsPage() {
             {tab === "general" ? <GeneralSettings /> : null}
             {tab === "sensors" ? <SensorSettings /> : null}
             {tab === "tariffs" ? <TariffSettings /> : null}
+            {tab === "delivery" ? <DeliverySettings /> : null}
             {tab === "holidays" ? <HolidaySettings /> : null}
             {tab === "backups" && role === "admin" ? <MaintenanceSettings /> : null}
             {tab === "backups" && role === "editor" ? <RebuildCard /> : null}

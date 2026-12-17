@@ -15,6 +15,7 @@ import { and, count, eq, inArray, max } from "drizzle-orm";
 import { type AuditEntry, writeAudit } from "../audit.ts";
 import type { Db } from "../db/index.ts";
 import { importConflicts, readings, sensors, sourceFiles } from "../db/schema.ts";
+import { describeMoves, diffMoves, type ImportMoves, monthFigures } from "../moves.ts";
 import { deriveSensor, KWH_EPSILON } from "./derive.ts";
 import { type ParsedUpload, parseUpload, RefusedFileError, UploadError } from "./parse.ts";
 
@@ -51,6 +52,10 @@ export interface ImportResult {
   delta?: ImportDelta[];
   /** The delta as plain sentences, one per sensor. */
   summary?: string;
+  /** EFC-9: past months whose coach-house cost or kWh this import changed, and why. */
+  moved?: ImportMoves["moved"];
+  /** Months the import added (counted, not listed as moved). */
+  newMonths?: string[];
   /** First conflicting keys, so the dry run can show examples. */
   conflictSamples?: { sensor: string; periodKey: string; existing: number; incoming: number }[];
 }
@@ -231,13 +236,15 @@ export async function importFile(db: Db, o: ImportOptions): Promise<ImportResult
 
   const now = o.audit.ts ?? new Date().toISOString();
   try {
-    const { fileId, delta } = commit(now);
+    const { fileId, delta, moves } = commit(now);
     return {
       ...summary,
       status: "imported",
       sourceFileId: fileId,
       delta,
-      summary: delta.map(describeDelta).join(" "),
+      moved: moves.moved,
+      newMonths: moves.newMonths,
+      summary: summaryOf(delta, moves),
     };
   } catch (e) {
     if (!(e instanceof UploadError)) throw e;
@@ -249,7 +256,7 @@ export async function importFile(db: Db, o: ImportOptions): Promise<ImportResult
     return { ...summary, status: "rejected", message: e.message };
   }
 
-  function commit(now: string): { fileId: number; delta: ImportDelta[] } {
+  function commit(now: string): { fileId: number; delta: ImportDelta[]; moves: ImportMoves } {
     return db.transaction((tx) => {
       const sensorIds = new Map<string, number>();
       for (const ext of sensorExt) {
@@ -312,6 +319,7 @@ export async function importFile(db: Db, o: ImportOptions): Promise<ImportResult
       const before = new Map(
         [...sensorIds].map(([ext, id]) => [ext, snapshot(db, id, parsed.granularity)]),
       );
+      const figuresBefore = monthFigures(db);
       writeParsedRows(db, file.id, parsed, sensorIds);
       for (const id of sensorIds.values()) deriveSensor(db, id, parsed.granularity);
       const delta = [...sensorIds].map(([ext, id]) => {
@@ -319,6 +327,7 @@ export async function importFile(db: Db, o: ImportOptions): Promise<ImportResult
         const a = snapshot(db, id, parsed.granularity);
         return computeDelta(ext, parsed.granularity, b.m, a.m, b.c, a.c);
       });
+      const moves = diffMoves(figuresBefore, monthFigures(db));
       writeAudit(db, {
         ...auditBase,
         action: "import.commit",
@@ -332,13 +341,18 @@ export async function importFile(db: Db, o: ImportOptions): Promise<ImportResult
           range: summary.range,
           diff: summary.diff,
           delta,
-          summary: delta.map(describeDelta).join(" "),
+          moved: moves.moved,
+          newMonths: moves.newMonths,
+          summary: summaryOf(delta, moves),
         },
       });
-      return { fileId: file.id, delta };
+      return { fileId: file.id, delta, moves };
     });
   }
 }
+
+const summaryOf = (delta: ImportDelta[], moves: ImportMoves) =>
+  [delta.map(describeDelta).join(" "), describeMoves(moves)].filter(Boolean).join(" ");
 
 /** Insert a parsed file's raw rows (and Green Button bills); used by import and rebuild. */
 export function writeParsedRows(

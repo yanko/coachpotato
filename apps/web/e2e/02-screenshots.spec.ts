@@ -18,6 +18,7 @@ const PAGES = [
   ["settings-general", "/settings"],
   ["settings-sensors", "/settings?tab=sensors"],
   ["settings-tariffs", "/settings?tab=tariffs"],
+  ["settings-delivery", "/settings?tab=delivery"],
   ["settings-holidays", "/settings?tab=holidays"],
   ["settings-backups", "/settings?tab=backups"],
   ["coach", "/coach"],

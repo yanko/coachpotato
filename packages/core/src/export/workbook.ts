@@ -7,10 +7,11 @@
  */
 
 import ExcelJS from "exceljs";
-import { type StatementRow, TOU_CODES } from "../analytics/coach.ts";
+import { TOU_CODES } from "../analytics/coach.ts";
 import type { Layer, Override } from "../analytics/layers.ts";
 import { type PlanComparison, planComparison } from "../analytics/plans.ts";
 import { groupClass } from "../analytics/series.ts";
+import type { CostRow } from "../analytics/statement.ts";
 import type { HourRecord } from "../quality/hourly.ts";
 import { type EnergyCostOptions, energyCost, type PricedHour } from "../tariff/cost.ts";
 import { classifyTou, seasonOf } from "../tariff/periods.ts";
@@ -82,7 +83,7 @@ export interface RateRow {
 
 export interface ExportTables {
   /** Coach-house statement rows plus the total (a sub-unit on a shared meter), if available. */
-  coach?: { rows: StatementRow[]; total: StatementRow; note: string };
+  coach?: { rows: CostRow[]; total: CostRow; note: string };
   hourly: HourlyRow[];
   rates: RateRow[];
   comparison: PlanComparison;
@@ -372,15 +373,18 @@ export async function writeWorkbook(t: ExportTables): Promise<Uint8Array> {
   );
 
   if (t.coach) {
-    const row = (r: StatementRow) => [
+    const label = { measured: "Measured", estimated: "Estimated", billed: "Billed" } as const;
+    const row = (r: CostRow) => [
       r.key === "total" ? "Total" : r.key,
       r.from,
       r.to,
       r.days,
-      r.coachKwh,
-      r.estimatedKwh,
+      r.kwh,
+      r.kwhBySource.meter + r.kwhBySource.pattern,
       r.coverage,
-      r.estimated ? "Yes" : "No",
+      label[r.kwhProvenance],
+      label[r.costProvenance],
+      r.methods.join("; "),
       ...TOU_CODES.flatMap((k) => [r.byPeriod[k].kwh, r.byPeriod[k].allInCad]),
       r.energyCad,
       r.deliveryCad,
@@ -388,6 +392,8 @@ export async function writeWorkbook(t: ExportTables): Promise<Uint8Array> {
       r.oerCad,
       r.hstCad,
       r.usageAllInCad,
+      r.billedMinusEstimateCad === null ? null : r.estimateUsageAllInCad,
+      r.billedMinusEstimateCad,
       r.fixedChargeAccountCad,
       r.fixedChargeCad,
       r.totalCad,
@@ -406,7 +412,9 @@ export async function writeWorkbook(t: ExportTables): Promise<Uint8Array> {
         { header: "Coach kWh", width: 11, fmt: KWH },
         { header: "Estimated kWh", width: 13, fmt: KWH },
         { header: "Clamp coverage", width: 14, fmt: PCT },
-        { header: "Estimated", width: 10 },
+        { header: "kWh", width: 10 },
+        { header: "Cost", width: 10 },
+        { header: "Rates", width: 30 },
         { header: "Off-peak kWh", width: 12, fmt: KWH },
         { header: "Off-peak $ all-in", width: 15, fmt: CAD },
         { header: "Mid-peak kWh", width: 12, fmt: KWH },
@@ -419,6 +427,8 @@ export async function writeWorkbook(t: ExportTables): Promise<Uint8Array> {
         { header: "OER $", width: 10, fmt: CAD },
         { header: "HST $", width: 10, fmt: CAD },
         { header: "Usage all-in $", width: 14, fmt: CAD },
+        { header: "Estimate $ (billed rows)", width: 20, fmt: CAD },
+        { header: "Billed − estimate $", width: 18, fmt: CAD },
         { header: "Account fixed charge $", width: 20, fmt: CAD },
         { header: "Coach share of fixed $", width: 20, fmt: CAD },
         { header: "Total $", width: 10, fmt: CAD },

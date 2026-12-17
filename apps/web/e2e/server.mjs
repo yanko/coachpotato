@@ -18,6 +18,8 @@ const child = spawn(process.execPath, [resolve(here, "../../api/src/main.ts")], 
     // The specs sign in a dozen times within a minute from one address; the default (10) is
     // covered by the API tests.
     AUTH_RATE_PER_MIN: "1000",
+    // Every page load sends a browser-log batch; the suite loads far more than 60 a minute.
+    CLIENT_LOG_RATE_PER_MIN: "1000",
     WEB_DIST: resolve(here, "../dist"),
     LOG_LEVEL: "warn",
   },

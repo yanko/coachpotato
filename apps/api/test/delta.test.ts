@@ -69,8 +69,19 @@ describe("ING-10 import delta (rolling window)", () => {
     });
     expect(hh.delta[0].kwhAdded).toBeCloseTo(pre[0].delta[0].kwhAdded, 3);
     expect(hh.summary).toMatch(
-      /^Added 27 hours \([\d.]+ kWh\); [\d,]+ earlier hours unchanged; no new conflicts; data now runs through 2026-12-11 14:00\.$/,
+      /^Added 27 hours \([\d.]+ kWh\); [\d,]+ earlier hours unchanged; no new conflicts; data now runs through 2026-12-11 14:00\. Moved: Dec 2026 coach kWh: [\d,.]+ measured → [\d,.]+ measured \(new clamp readings\); Dec 2026 coach cost: \$[\d,.]+ estimated → \$[\d,.]+ estimated \(new clamp readings\)\.$/,
     );
+    // EFC-9: the month the new hours fall in moved, and says why.
+    expect(
+      hh.moved.map((m: { month: string; figure: string; reason: string }) => [
+        m.month,
+        m.figure,
+        m.reason,
+      ]),
+    ).toEqual([
+      ["2026-12", "coach kWh", "new readings"],
+      ["2026-12", "coach cost", "new readings"],
+    ]);
     expect(res[1].delta[0]).toMatchObject({ new: 1, granularity: "day" });
     expect(res[2].status).toBe("already_imported");
 

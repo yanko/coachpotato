@@ -25,11 +25,18 @@ const Filter = z.object({
   requestId: z.uuid().optional(),
 });
 
-/** Signed-in pages may send a batch every few seconds; anonymous ones (sign-in page) far less. */
-export const CLIENT_LOG_RATE = { signedIn: 60, anonymous: 10 };
+/**
+ * Signed-in pages may send a batch every few seconds; anonymous ones (sign-in page) far less.
+ * `CLIENT_LOG_RATE_PER_MIN` (60) sets the signed-in limit; anonymous is a sixth of it.
+ */
+export const clientLogRate = (perMinute: number) => ({
+  signedIn: perMinute,
+  anonymous: Math.max(1, Math.floor(perMinute / 6)),
+});
 
 export const logRoutes: FastifyPluginAsyncZod = async (app) => {
   const { db, logs } = app;
+  const rate = clientLogRate(app.config.clientLogRatePerMinute);
 
   app.post(
     "/api/logs/client",
@@ -39,7 +46,7 @@ export const logRoutes: FastifyPluginAsyncZod = async (app) => {
         audit: false,
         csrf: false,
         rateLimit: {
-          max: (req) => (req.user ? CLIENT_LOG_RATE.signedIn : CLIENT_LOG_RATE.anonymous),
+          max: (req) => (req.user ? rate.signedIn : rate.anonymous),
           timeWindow: "1 minute",
           keyGenerator: (req) => (req.user ? `user:${req.user.id}` : `ip:${req.ip}`),
         },

@@ -5,10 +5,8 @@
  *
  * - `alignClampToMeter`: one row per meter hour with the clamp's counted kWh (or null).
  * - `mainHouseSeries`: main = meter − coach, negatives clipped to 0 and flagged.
- * - `estimateCoachGaps` (opt-in): coach = max(0, meter − main-house profile[month, hour]).
+ * - Gap estimation and the statement: see statement.ts (Efergy-first, SPEC §4.14).
  * - `deriveDeliveryRates`: delivery ≈ $/day + ¢/kWh and regulatory ≈ ¢/kWh from the bills.
- * - `coachStatement`: per month or bill period, kWh and cost by off/mid/on at the utility's own
- *   hourly price, plus volumetric delivery and regulatory, minus OER, plus HST.
  */
 import type { HourRecord } from "../quality/hourly.ts";
 import { type ClockArg, deviceToInstant, instantToDeviceText } from "../time.ts";
@@ -141,94 +139,6 @@ export const priceOf = (a: Pick<AlignedHour, "meterKwh" | "meterCostCad">) =>
 
 const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
 
-const monthAdd = (ym: string, k: number) => {
-  const y = Number(ym.slice(0, 4));
-  const m = Number(ym.slice(5, 7)) - 1 + k;
-  const yy = y + Math.floor(m / 12);
-  const mm = ((m % 12) + 12) % 12;
-  return `${yy}-${String(mm + 1).padStart(2, "0")}`;
-};
-
-export interface GapEstimationOptions {
-  /** A month needs this share of its meter hours measured by the clamp to stand alone. */
-  minCoverage?: number;
-  /** How far to look for neighbouring months (± months). */
-  maxWindow?: number;
-}
-
-/**
- * Fill hours where the clamp is missing but the meter isn't: coach = max(0, meter − the main
- * house's mean for that [month, hour of day]). Months whose clamp coverage is below
- * `minCoverage` borrow hours from neighbouring months (±1, ±2, …) until the pool is big enough.
- */
-export function estimateCoachGaps(
-  aligned: readonly AlignedHour[],
-  o: GapEstimationOptions = {},
-): AlignedHour[] {
-  const minCoverage = o.minCoverage ?? 0.5;
-  const maxWindow = o.maxWindow ?? 6;
-  // Main-house samples per month and hour of day, from measured hours.
-  const samples = new Map<string, { sum: number[]; n: number[]; total: number; hours: number }>();
-  const monthHours = new Map<string, number>();
-  for (const a of aligned) {
-    const ym = a.local.slice(0, 7);
-    monthHours.set(ym, (monthHours.get(ym) ?? 0) + 1);
-    if (a.coachKwh === null || a.coachEstimated) continue;
-    let s = samples.get(ym);
-    if (!s) {
-      s = { sum: Array(24).fill(0), n: Array(24).fill(0), total: 0, hours: 0 };
-      samples.set(ym, s);
-    }
-    const h = Number(a.local.slice(11, 13));
-    const main = Math.max(0, a.meterKwh - a.coachKwh);
-    s.sum[h] = (s.sum[h] ?? 0) + main;
-    s.n[h] = (s.n[h] ?? 0) + 1;
-    s.total += main;
-    s.hours += 1;
-  }
-  const profiles = new Map<string, number[] | null>();
-  const profileFor = (ym: string): number[] | null => {
-    const cached = profiles.get(ym);
-    if (cached !== undefined) return cached;
-    const need = minCoverage * (monthHours.get(ym) ?? 0);
-    let result: number[] | null = null;
-    for (let k = 0; k <= maxWindow; k++) {
-      const pool = {
-        sum: Array(24).fill(0) as number[],
-        n: Array(24).fill(0) as number[],
-        total: 0,
-        hours: 0,
-      };
-      for (let d = -k; d <= k; d++) {
-        const s = samples.get(monthAdd(ym, d));
-        if (!s) continue;
-        for (let h = 0; h < 24; h++) {
-          pool.sum[h] = (pool.sum[h] as number) + (s.sum[h] as number);
-          pool.n[h] = (pool.n[h] as number) + (s.n[h] as number);
-        }
-        pool.total += s.total;
-        pool.hours += s.hours;
-      }
-      if (pool.hours > 0 && pool.hours >= need) {
-        const mean = pool.total / pool.hours;
-        result = pool.sum.map((v, h) =>
-          (pool.n[h] as number) > 0 ? v / (pool.n[h] as number) : mean,
-        );
-        break;
-      }
-    }
-    profiles.set(ym, result);
-    return result;
-  };
-  return aligned.map((a) => {
-    if (a.coachKwh !== null) return a;
-    const p = profileFor(a.local.slice(0, 7));
-    if (!p) return a;
-    const est = Math.max(0, a.meterKwh - (p[Number(a.local.slice(11, 13))] as number));
-    return { ...a, coachKwh: round6(est), coachEstimated: true };
-  });
-}
-
 export interface BillForRates {
   days: number;
   kwh: number | null;
@@ -248,31 +158,65 @@ export interface DeliveryRates {
   bills: number;
 }
 
-/** Least squares on the bills: delivery = a·days + b·kWh (no intercept); regulatory = c·kWh. */
-export function deriveDeliveryRates(bills: readonly BillForRates[]): DeliveryRates | null {
-  const rows = bills.filter(
-    (b): b is Required<BillForRates> & { kwh: number } =>
-      b.kwh !== null && b.kwh > 0 && b.delivery !== undefined && b.regulatory !== undefined,
-  );
-  if (rows.length < 2) return null;
+/** Weighted least squares of y on [days, kWh] (no intercept); null when singular. */
+function fit2(rows: readonly { days: number; kwh: number; y: number; w: number }[]) {
   let sdd = 0;
   let sdk = 0;
   let skk = 0;
   let sdy = 0;
   let sky = 0;
-  let skr = 0;
   for (const b of rows) {
-    sdd += b.days * b.days;
-    sdk += b.days * b.kwh;
-    skk += b.kwh * b.kwh;
-    sdy += b.days * b.delivery;
-    sky += b.kwh * b.delivery;
-    skr += b.kwh * b.regulatory;
+    sdd += b.w * b.days * b.days;
+    sdk += b.w * b.days * b.kwh;
+    skk += b.w * b.kwh * b.kwh;
+    sdy += b.w * b.days * b.y;
+    sky += b.w * b.kwh * b.y;
   }
   const det = sdd * skk - sdk * sdk;
-  if (det === 0) return null;
-  const a = (sdy * skk - sdk * sky) / det;
-  const bk = (sdd * sky - sdk * sdy) / det;
+  if (Math.abs(det) < 1e-9 * Math.max(1, sdd * skk)) return null;
+  return { a: (sdy * skk - sdk * sky) / det, b: (sdd * sky - sdk * sdy) / det };
+}
+
+/**
+ * Delivery = a·days + b·kWh (no intercept) and regulatory = c·kWh from the bills (EFC-3).
+ * Needs at least 3 bills. Robust: iteratively reweighted least squares with Huber weights
+ * (k = 1.345 × MAD-scale of the residuals), so one odd bill (a correction, a meter change)
+ * barely moves the rates.
+ */
+export function deriveDeliveryRates(bills: readonly BillForRates[]): DeliveryRates | null {
+  const rows = bills.filter(
+    (b): b is Required<BillForRates> & { kwh: number } =>
+      b.kwh !== null && b.kwh > 0 && b.delivery !== undefined && b.regulatory !== undefined,
+  );
+  if (rows.length < MIN_BILLS_FOR_FIT) return null;
+  const pts = rows.map((b) => ({ days: b.days, kwh: b.kwh, y: b.delivery, w: 1 }));
+  let f = fit2(pts);
+  if (!f) return null;
+  for (let it = 0; it < 20 && f; it++) {
+    const cur: { a: number; b: number } = f;
+    const res = pts.map((p) => p.y - cur.a * p.days - cur.b * p.kwh);
+    const abs = res.map(Math.abs).sort((x, y) => x - y);
+    const mad = (abs[Math.floor(abs.length / 2)] as number) / 0.6745;
+    const k = 1.345 * Math.max(mad, 0.01);
+    pts.forEach((p, i) => {
+      const r = Math.abs(res[i] as number);
+      p.w = r <= k ? 1 : k / r;
+    });
+    const next = fit2(pts);
+    if (!next) break;
+    const done = Math.abs(next.a - cur.a) < 1e-9 && Math.abs(next.b - cur.b) < 1e-12;
+    f = next;
+    if (done) break;
+  }
+  if (!f) return null;
+  const { a, b: bk } = f;
+  let skk = 0;
+  let skr = 0;
+  pts.forEach((p, i) => {
+    const r = rows[i] as (typeof rows)[number];
+    skk += p.w * r.kwh * r.kwh;
+    skr += p.w * r.kwh * r.regulatory;
+  });
   const maxErr = Math.max(...rows.map((b) => Math.abs(a * b.days + bk * b.kwh - b.delivery)));
   return {
     deliveryFixedPerDay: a,
@@ -282,6 +226,9 @@ export function deriveDeliveryRates(bills: readonly BillForRates[]): DeliveryRat
     bills: rows.length,
   };
 }
+
+/** Bills needed before the fit replaces the published table (EFC-3). */
+export const MIN_BILLS_FOR_FIT = 3;
 
 export interface PercentPeriod {
   effectiveFrom: string;
@@ -305,300 +252,3 @@ export const FIXED_CHARGE_MODES = [
   "none",
 ] as const;
 export type FixedChargeMode = (typeof FIXED_CHARGE_MODES)[number];
-
-export interface StatementOptions {
-  deliveryFixedPerDay: number;
-  deliveryCentsPerKwh: number;
-  regulatoryCentsPerKwh: number;
-  oer: readonly PercentPeriod[];
-  hst: readonly PercentPeriod[];
-  fixedCharge: { mode: FixedChargeMode; percent?: number | null };
-  /** Group by calendar month, or by the given bill periods ([start, end) local dates). */
-  by: "month" | "bill";
-  bills?: readonly { periodStart: string; periodEnd: string }[];
-  /** Inclusive local-date range. */
-  from?: string;
-  to?: string;
-  /** Below this clamp coverage a row is marked estimated. */
-  coverageThreshold?: number;
-}
-
-export interface PeriodPart {
-  kwh: number;
-  energyCad: number;
-  /** Energy + delivery + regulatory − OER + HST for these kWh. */
-  allInCad: number;
-}
-
-export interface StatementRow {
-  key: string;
-  label: string;
-  from: string;
-  to: string;
-  days: number;
-  meterHours: number;
-  measuredHours: number;
-  coverage: number;
-  estimated: boolean;
-  coachKwh: number;
-  estimatedKwh: number;
-  meterKwh: number;
-  /** The meter's kWh in the hours the coach house is known (measured or estimated). */
-  knownMeterKwh: number;
-  byPeriod: Record<TouCode, PeriodPart>;
-  energyCad: number;
-  deliveryCad: number;
-  regulatoryCad: number;
-  subtotalCad: number;
-  oerCad: number;
-  hstCad: number;
-  /** What the coach house's use cost, everything volumetric included. */
-  usageAllInCad: number;
-  /** The account's fixed delivery charge for the period (before tax), shown separately. */
-  fixedChargeAccountCad: number;
-  /** The coach house's share of it after tax, or null when not included. */
-  fixedChargeCad: number | null;
-  totalCad: number;
-  /** Coach kWh ÷ the meter's kWh in the same hours (never the hours the clamp missed). */
-  kwhShare: number | null;
-  /** Coach energy cost ÷ the meter's energy cost in the same hours. */
-  energyCostShare: number | null;
-}
-
-const emptyParts = (): Record<TouCode, PeriodPart> => ({
-  off: { kwh: 0, energyCad: 0, allInCad: 0 },
-  mid: { kwh: 0, energyCad: 0, allInCad: 0 },
-  on: { kwh: 0, energyCad: 0, allInCad: 0 },
-});
-
-const daysBetween = (from: string, to: string) =>
-  Temporal.PlainDate.from(from).until(Temporal.PlainDate.from(to), { largestUnit: "days" }).days +
-  1;
-
-/** Coach-house statement rows plus a total row (key "total"). */
-export function coachStatement(
-  aligned: readonly AlignedHour[],
-  o: StatementOptions,
-): { rows: StatementRow[]; total: StatementRow } {
-  const threshold = o.coverageThreshold ?? 0.9;
-  const bills = [...(o.bills ?? [])].sort((a, b) => a.periodStart.localeCompare(b.periodStart));
-  const groupOf = (date: string): { key: string; from: string; to: string } | null => {
-    if (o.by === "month") {
-      const ym = date.slice(0, 7);
-      const last = Temporal.PlainYearMonth.from(ym)
-        .toPlainDate({ day: 1 })
-        .add({ months: 1 })
-        .subtract({ days: 1 });
-      return { key: ym, from: `${ym}-01`, to: last.toString() };
-    }
-    const b = bills.find((x) => x.periodStart <= date && date < x.periodEnd);
-    if (!b) return null;
-    const to = Temporal.PlainDate.from(b.periodEnd).subtract({ days: 1 }).toString();
-    return { key: b.periodStart, from: b.periodStart, to };
-  };
-
-  interface Acc {
-    key: string;
-    from: string;
-    to: string;
-    firstDate: string;
-    lastDate: string;
-    meterHours: number;
-    measuredHours: number;
-    coachKwh: number;
-    estimatedKwh: number;
-    meterKwh: number;
-    knownMeterKwh: number;
-    knownMeterEnergy: number;
-    parts: Record<TouCode, PeriodPart>;
-    energy: number;
-    delivery: number;
-    regulatory: number;
-    oer: number;
-    hst: number;
-    taxFactorSum: number;
-  }
-  const accs = new Map<string, Acc>();
-  for (const a of aligned) {
-    const date = a.local.slice(0, 10);
-    if (o.from && date < o.from) continue;
-    if (o.to && date > o.to) continue;
-    const g = groupOf(date);
-    if (!g) continue;
-    let acc = accs.get(g.key);
-    if (!acc) {
-      acc = {
-        ...g,
-        firstDate: date,
-        lastDate: date,
-        meterHours: 0,
-        measuredHours: 0,
-        coachKwh: 0,
-        estimatedKwh: 0,
-        meterKwh: 0,
-        knownMeterKwh: 0,
-        knownMeterEnergy: 0,
-        parts: emptyParts(),
-        energy: 0,
-        delivery: 0,
-        regulatory: 0,
-        oer: 0,
-        hst: 0,
-        taxFactorSum: 0,
-      };
-      accs.set(g.key, acc);
-    }
-    acc.lastDate = date;
-    acc.meterHours++;
-    acc.meterKwh += a.meterKwh;
-    const oerRate = percentOn(o.oer, date);
-    const hstRate = percentOn(o.hst, date);
-    acc.taxFactorSum += 1 - oerRate + hstRate;
-    if (a.coachKwh === null) continue;
-    acc.knownMeterKwh += a.meterKwh;
-    acc.knownMeterEnergy += a.meterCostCad ?? 0;
-    if (!a.coachEstimated) acc.measuredHours++;
-    else acc.estimatedKwh += a.coachKwh;
-    const kwh = a.coachKwh;
-    const e = kwh * priceOf(a);
-    const d = (kwh * o.deliveryCentsPerKwh) / 100;
-    const r = (kwh * o.regulatoryCentsPerKwh) / 100;
-    const sub = e + d + r;
-    acc.coachKwh += kwh;
-    acc.energy += e;
-    acc.delivery += d;
-    acc.regulatory += r;
-    acc.oer -= sub * oerRate;
-    acc.hst += sub * hstRate;
-    if (a.tou) {
-      const p = acc.parts[a.tou];
-      p.kwh += kwh;
-      p.energyCad += e;
-      p.allInCad += sub * (1 - oerRate + hstRate);
-    }
-  }
-
-  const finish = (acc: Acc, label: string): StatementRow => {
-    const from = o.from && o.from > acc.from ? o.from : acc.from;
-    const to = o.to && o.to < acc.to ? o.to : acc.to;
-    const days = daysBetween(from, to);
-    const fixedAccount = o.deliveryFixedPerDay * days;
-    const taxFactor = acc.meterHours ? acc.taxFactorSum / acc.meterHours : 1;
-    const share = acc.knownMeterKwh ? acc.coachKwh / acc.knownMeterKwh : 0;
-    const m = o.fixedCharge.mode;
-    const fixedShare =
-      m === "kwh_share"
-        ? share
-        : m === "half"
-          ? 0.5
-          : m === "fixed_percent"
-            ? (o.fixedCharge.percent ?? 0) / 100
-            : null;
-    const fixedChargeCad = fixedShare === null ? null : fixedAccount * fixedShare * taxFactor;
-    const subtotal = acc.energy + acc.delivery + acc.regulatory;
-    const usage = subtotal + acc.oer + acc.hst;
-    const coverage = acc.meterHours ? acc.measuredHours / acc.meterHours : 0;
-    return {
-      key: acc.key,
-      label,
-      from,
-      to,
-      days,
-      meterHours: acc.meterHours,
-      measuredHours: acc.measuredHours,
-      coverage,
-      estimated: coverage < threshold,
-      coachKwh: acc.coachKwh,
-      estimatedKwh: acc.estimatedKwh,
-      meterKwh: acc.meterKwh,
-      knownMeterKwh: acc.knownMeterKwh,
-      byPeriod: acc.parts,
-      energyCad: acc.energy,
-      deliveryCad: acc.delivery,
-      regulatoryCad: acc.regulatory,
-      subtotalCad: subtotal,
-      oerCad: acc.oer,
-      hstCad: acc.hst,
-      usageAllInCad: usage,
-      fixedChargeAccountCad: m === "none" ? 0 : fixedAccount,
-      fixedChargeCad,
-      totalCad: usage + (fixedChargeCad ?? 0),
-      kwhShare: acc.knownMeterKwh ? share : null,
-      energyCostShare: acc.knownMeterEnergy ? acc.energy / acc.knownMeterEnergy : null,
-    };
-  };
-
-  const list = [...accs.values()].sort((a, b) => a.key.localeCompare(b.key));
-  const rows = list.map((acc) => finish(acc, acc.key));
-  // The total re-sums the rows (days and the fixed charge follow the rows' own spans).
-  const total = finishEmpty();
-  total.fixedChargeCad =
-    o.fixedCharge.mode === "not_included" || o.fixedCharge.mode === "none" ? null : 0;
-  const SUMS = [
-    "days",
-    "meterHours",
-    "measuredHours",
-    "coachKwh",
-    "estimatedKwh",
-    "meterKwh",
-    "knownMeterKwh",
-    "energyCad",
-    "deliveryCad",
-    "regulatoryCad",
-    "subtotalCad",
-    "oerCad",
-    "hstCad",
-    "usageAllInCad",
-    "fixedChargeAccountCad",
-    "totalCad",
-  ] as const;
-  for (const r of rows) {
-    if (!total.from || r.from < total.from) total.from = r.from;
-    if (r.to > total.to) total.to = r.to;
-    for (const k of SUMS) total[k] += r[k];
-    for (const k of TOU_CODES) {
-      total.byPeriod[k].kwh += r.byPeriod[k].kwh;
-      total.byPeriod[k].energyCad += r.byPeriod[k].energyCad;
-      total.byPeriod[k].allInCad += r.byPeriod[k].allInCad;
-    }
-    if (r.fixedChargeCad !== null)
-      total.fixedChargeCad = (total.fixedChargeCad ?? 0) + r.fixedChargeCad;
-  }
-  total.coverage = total.meterHours ? total.measuredHours / total.meterHours : 0;
-  total.estimated = total.coverage < threshold;
-  total.kwhShare = total.knownMeterKwh ? total.coachKwh / total.knownMeterKwh : null;
-  const knownEnergy = list.reduce((s, a) => s + a.knownMeterEnergy, 0);
-  total.energyCostShare = knownEnergy ? total.energyCad / knownEnergy : null;
-  return { rows, total };
-}
-
-function finishEmpty(): StatementRow {
-  return {
-    key: "total",
-    label: "Total",
-    from: "",
-    to: "",
-    days: 0,
-    meterHours: 0,
-    measuredHours: 0,
-    coverage: 0,
-    estimated: false,
-    coachKwh: 0,
-    estimatedKwh: 0,
-    meterKwh: 0,
-    knownMeterKwh: 0,
-    byPeriod: emptyParts(),
-    energyCad: 0,
-    deliveryCad: 0,
-    regulatoryCad: 0,
-    subtotalCad: 0,
-    oerCad: 0,
-    hstCad: 0,
-    usageAllInCad: 0,
-    fixedChargeAccountCad: 0,
-    fixedChargeCad: null,
-    totalCad: 0,
-    kwhShare: null,
-    energyCostShare: null,
-  };
-}

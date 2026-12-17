@@ -4,6 +4,7 @@
  */
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, Info } from "lucide-react";
+import { HYDRO_ONE_DOWNLOAD_URL, HydroOneDownloadButton } from "@/components/hydro-one-download";
 import { PageHeader } from "@/components/layout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -14,16 +15,16 @@ const STEPS = [
     title: "Sign in to Hydro One",
     body: (
       <>
-        Open{" "}
+        Click <b>Download from Hydro One</b> (it opens{" "}
         <a
           className="underline underline-offset-4"
-          href="https://www.hydroone.com/login"
+          href={HYDRO_ONE_DOWNLOAD_URL}
           target="_blank"
           rel="noreferrer noopener"
         >
-          hydroone.com <ExternalLink className="inline size-3" />
+          Hydro One's Green Button page <ExternalLink className="inline size-3" />
         </a>{" "}
-        and sign in to <b>myAccount</b> with the account that pays the coach house's bill. Coach
+        in a new tab) and sign in to <b>myAccount</b> with the account that pays the bill. Coach
         Potato never sees this password.
       </>
     ),
@@ -32,9 +33,9 @@ const STEPS = [
     title: "Find Green Button “Download My Data”",
     body: (
       <>
-        It's in the usage section of myAccount. Hydro One offers up to 24 months of hourly
-        smart-meter data. Menu names change over time; look for “Green Button” or “Download my
-        data”.
+        Click the <b>Green Button</b> icon under <b>Account Strength</b>. Hydro One offers up to 24
+        months of hourly smart-meter data with the bills. Menu names change over time; look for
+        “Green Button” or “Download my data”.
       </>
     ),
   },
@@ -89,9 +90,12 @@ export function GuidePage() {
                 </li>
               ))}
             </ol>
-            <Button asChild className="mt-6">
-              <Link to="/imports">Go to Imports</Link>
-            </Button>
+            <div className="mt-6 flex flex-wrap gap-2">
+              <HydroOneDownloadButton variant="default" size="default" />
+              <Button asChild variant="outline">
+                <Link to="/imports">Go to Imports</Link>
+              </Button>
+            </div>
           </CardContent>
         </Card>
         <div className="space-y-4">
@@ -99,8 +103,8 @@ export function GuidePage() {
             <Info />
             <AlertTitle>Why bother?</AlertTitle>
             <AlertDescription>
-              The meter is billing-grade: it checks the clamp's clock and gives the account's bills
-              and costs.
+              Optional: every figure works with the Efergy data alone (Estimated). The meter turns
+              covered months into Billed, checks the clamp's clock and fills clamp gaps.
             </AlertDescription>
           </Alert>
           <Alert>

@@ -147,6 +147,22 @@ const EXPECTED: Record<string, { access: Access; sample: Sample }> = {
     access: "admin",
     sample: { url: "/api/maintenance/factory-reset", payload: { confirm: "not the name" } },
   },
+  "GET /api/maintenance/clear-data": {
+    access: "admin",
+    sample: { url: "/api/maintenance/clear-data" },
+  },
+  "POST /api/maintenance/clear-data": {
+    access: "admin",
+    sample: { url: "/api/maintenance/clear-data", payload: { confirm: false } },
+  },
+  "GET /api/maintenance/reset-all": {
+    access: "admin",
+    sample: { url: "/api/maintenance/reset-all" },
+  },
+  "POST /api/maintenance/reset-all": {
+    access: "admin",
+    sample: { url: "/api/maintenance/reset-all", payload: { confirm: "not the name" } },
+  },
   "GET /api/users": { access: "admin", sample: { url: "/api/users" } },
   "PATCH /api/users/:id": {
     access: "admin",

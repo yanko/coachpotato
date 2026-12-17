@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Planned
+- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
+
+## [0.6.1] - 2026-12-17
+
 ### Added
 - Pages refresh by themselves when the inbox imports a file, with a short "New data imported — updated" notice naming it.
 - Settings → Backups (admin): **Download database (.sqlite)**, a consistent copy of the database. By default without credentials (password hashes, sessions, invite and reset links blanked); **Full copy** keeps them, with a warning. Audited.
@@ -24,9 +29,6 @@ All notable changes to this project are documented here. The format is based on 
 ### Fixed
 - Leaving a page while a large chart (the Usage heatmap) was still painting on a slow machine logged an error ("Cannot read properties of null").
 - The Ontario Distribution Rate Protection cap for July 2025 – June 2026 is $42.88; it was $44.47 (the amount from July 2026) for all of 2026.
-
-### Planned
-- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 
 ## [0.6.0] - 2026-12-17
 
@@ -161,7 +163,8 @@ First public version.
 - Unraid template (`unraid/coachpotato.xml`), `compose.prod.yaml` and `docs/DEPLOY-UNRAID.md`.
 - Release workflow: native multi-arch builds, an AVX2-free gate under QEMU `SandyBridge` with negative and positive controls (`scripts/ops6.mjs`), provenance attestation and SBOM.
 
-[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/yanko/coachpotato/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/yanko/coachpotato/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/yanko/coachpotato/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/yanko/coachpotato/compare/v0.4.0...v0.4.1

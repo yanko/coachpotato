@@ -370,6 +370,18 @@ for (let i = 0; i < 180 && !healthy; i++) {
   if (!healthy) await new Promise((r) => setTimeout(r, 1000));
 }
 check("server starts, migrates a fresh /config, /api/health = 200", healthy);
+if (!healthy) {
+  // Say why: the server's last lines (a missing module, a failed migration…).
+  const { logs } = stopServer();
+  console.log(
+    logs
+      .trim()
+      .split("\n")
+      .slice(-30)
+      .map((l) => `    ${l}`)
+      .join("\n"),
+  );
+}
 
 if (healthy) {
   const password = randomBytes(18).toString("base64url");

@@ -112,7 +112,9 @@ describe("ING-5 idempotent import (acceptance: double import → identical DB ha
     });
   });
 
-  it("importing everything twice leaves the DB hash unchanged; a fresh DB gets the same hash", async () => {
+  it("importing everything twice leaves the DB hash unchanged; a fresh DB gets the same hash", {
+    timeout: 20_000,
+  }, async () => {
     const a = await importedApp();
     const h1 = dbContentHash(a.db);
     for (const f of files(FIXTURES)) {

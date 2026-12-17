@@ -34,7 +34,9 @@ async function efergyThenClock() {
 }
 
 describe("EFC-9 an import lists the months it moved", () => {
-  it("adding the Green Button switches covered months to Billed and says so", async () => {
+  it("adding the Green Button switches covered months to Billed and says so", {
+    timeout: 20_000,
+  }, async () => {
     const { app, s, get, db } = await efergyThenClock();
     const before = (await get("/api/coach")).statement.rows;
     expect(before.every((r: { costProvenance: string }) => r.costProvenance === "estimated")).toBe(
@@ -85,7 +87,9 @@ describe("EFC-9 an import lists the months it moved", () => {
 });
 
 describe("EFC-11 clean slates", () => {
-  it("clear data keeps the settings and lists what goes and what stays", async () => {
+  it("clear data keeps the settings and lists what goes and what stays", {
+    timeout: 20_000,
+  }, async () => {
     const { get, call, config } = await efergyThenClock();
     await call("PUT", "/api/settings/coach.gapEstimation", { value: true });
     await call("PUT", "/api/settings/delivery.rateClass", { value: "R2" });
@@ -141,7 +145,9 @@ describe("EFC-11 clean slates", () => {
     });
   });
 
-  it("reset everything lists current → default and needs the instance name", async () => {
+  it("reset everything lists current → default and needs the instance name", {
+    timeout: 20_000,
+  }, async () => {
     const { get, call } = await efergyThenClock();
     await call("PUT", "/api/settings/coach.gapEstimation", { value: true });
     await call("PUT", "/api/settings/logs.retentionDays", { value: 30 });

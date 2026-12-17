@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Planned
+- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
+
+## [0.6.0] - 2026-12-17
+
 ### Added
 - **Check for rate updates** (Settings → Rate sources, admin): reads the OEB electricity-prices page and Hydro One's rates page, shows what differs from the stored prices and delivery rates (new, changed and end-dated rows, with effective dates and the page address), and applies only what you approve. A page that doesn't parse completely is reported and changes nothing. Both the check and the approval are audited.
 - Rate sources are editable: each has a declarative JSON template (where the values are, their units, effective-date rules and sanity ranges) with Test (a dry run that saves nothing), Save (numbered, audited versions), import, export and paste. `docs/RATE-TEMPLATES.md` describes the format; `node scripts/rate-template.mjs inspect|test` helps write one.
@@ -15,9 +20,6 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Fixed
 - Tests remove the temp folders they create (also when a test fails), and a test run fails if one is left behind. Before, every run left its databases and uploads in the system temp folder, so local real-data runs left copies of real data there. The e2e server removes its folder on shutdown too.
-
-### Planned
-- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 
 ## [0.5.0] - 2026-12-17
 
@@ -138,7 +140,8 @@ First public version.
 - Unraid template (`unraid/coachpotato.xml`), `compose.prod.yaml` and `docs/DEPLOY-UNRAID.md`.
 - Release workflow: native multi-arch builds, an AVX2-free gate under QEMU `SandyBridge` with negative and positive controls (`scripts/ops6.mjs`), provenance attestation and SBOM.
 
-[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/yanko/coachpotato/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/yanko/coachpotato/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/yanko/coachpotato/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/yanko/coachpotato/compare/v0.3.0...v0.4.0

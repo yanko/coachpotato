@@ -13,6 +13,7 @@ import {
   type HourlyResponse,
   type InboxStatus,
   type InviteRow,
+  type LatestImport,
   type MaintenanceResponse,
   type MeterCheck,
   type OverridesResponse,
@@ -175,6 +176,13 @@ export const q = {
     queryOptions({
       queryKey: ["maintenance"],
       queryFn: () => api.get<MaintenanceResponse>("/api/maintenance"),
+    }),
+  /** Not under "data": refreshing the data views mustn't refetch it in a loop. */
+  latestImport: () =>
+    queryOptions({
+      queryKey: ["imports-latest"],
+      queryFn: () => api.get<LatestImport>("/api/imports/latest"),
+      refetchInterval: 10_000,
     }),
   inbox: () =>
     queryOptions({

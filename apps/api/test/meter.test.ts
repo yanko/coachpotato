@@ -153,16 +153,22 @@ describe("coach-house statement, Efergy-first (EFC-6)", () => {
       plan: "tou",
     });
     expect(r.statement.rows.length).toBeGreaterThan(10);
+    // The header's range is the data itself, not the whole months its rows span.
+    expect(r.statement.total).toMatchObject({ from: "2025-12-01", to: "2026-12-31" });
+    expect(r.dataRange).toEqual({ from: "2025-12-15", to: "2026-12-10" }); // HH.CSV's first and last hour
     for (const row of r.statement.rows) {
       expect(row.costProvenance).toBe("estimated");
       expect(row.usageAllInCad).toBeGreaterThan(0);
       expect(row.deliveryCad).toBeGreaterThan(0);
-      expect(row.methods).toEqual(["Table R1 from 2026-01-01"]);
     }
-    // The seeded table starts 2026-01-01; the clamp starts in December 2025.
-    expect(r.warnings).toEqual([
-      "Delivery rates (R1) before 2026-01-01 not set — check hydroone.com/rates and the OEB",
-    ]);
+    // Each month is priced with the row in effect: December 2025 with 2025's rates (seeded
+    // since v0.6.1), mid-2026 with the July row (the DRP cap changed July 1).
+    const methods = (key: string) =>
+      r.statement.rows.find((x: { key: string }) => x.key === key)?.methods;
+    expect(methods("2025-12")).toEqual(["Table R1 from 2025-07-01"]);
+    expect(methods("2026-03")).toEqual(["Table R1 from 2026-01-01"]);
+    expect(methods("2026-08")).toEqual(["Table R1 from 2026-07-01"]);
+    expect(r.warnings).toEqual([]);
 
     await app.inject({
       method: "PUT",

@@ -153,6 +153,22 @@ export function coachReport(db: Db, q: CoachQuery = {}) {
     to: q.to,
   });
 
+  // The days that have coach-house kWh inside the statement's span (its rows are whole
+  // months or bill periods; the header shows the data itself).
+  const withData = hours.filter(
+    (h) =>
+      h.kwh !== null &&
+      (!statement.total.from || h.local.slice(0, 10) >= statement.total.from) &&
+      (!statement.total.to || h.local.slice(0, 10) <= statement.total.to),
+  );
+  const dataRange =
+    withData.length > 0
+      ? {
+          from: (withData[0] as (typeof withData)[number]).local.slice(0, 10),
+          to: (withData.at(-1) as (typeof withData)[number]).local.slice(0, 10),
+        }
+      : null;
+
   // EFC-5: dates the tables don't cover (the nearest row was used).
   const warnings: string[] = [];
   const from = statement.total.from || first;
@@ -211,6 +227,7 @@ export function coachReport(db: Db, q: CoachQuery = {}) {
     estimate,
     by,
     billsAvailable: bills.length > 0,
+    dataRange,
     plan,
     fixedCharge,
     rateMethod: model.method,

@@ -51,6 +51,25 @@ export const importRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   );
 
+  /**
+   * The newest import, for pages to notice data that arrived without them (the inbox watcher,
+   * another user): the web app checks it every few seconds and refreshes when it changes.
+   */
+  app.get("/api/imports/latest", { ...ACCESS.viewer }, async () => {
+    const f = db
+      .select({
+        importOrder: sourceFiles.importOrder,
+        filename: sourceFiles.filename,
+        importedAt: sourceFiles.importedAt,
+        importedBy: sourceFiles.importedBy,
+      })
+      .from(sourceFiles)
+      .orderBy(desc(sourceFiles.importOrder))
+      .limit(1)
+      .get();
+    return { latest: f ?? null };
+  });
+
   app.get("/api/imports", { ...ACCESS.viewer }, async () => ({
     files: db
       .select()

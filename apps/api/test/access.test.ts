@@ -96,6 +96,7 @@ const EXPECTED: Record<string, { access: Access; sample: Sample }> = {
   "GET /api/tariffs": { access: "viewer", sample: { url: "/api/tariffs" } },
   "GET /api/holidays": { access: "viewer", sample: { url: "/api/holidays" } },
   "GET /api/imports": { access: "viewer", sample: { url: "/api/imports" } },
+  "GET /api/imports/latest": { access: "viewer", sample: { url: "/api/imports/latest" } },
   "GET /api/inbox": { access: "viewer", sample: { url: "/api/inbox" } },
   "GET /api/export/xlsx": { access: "viewer", sample: { url: "/api/export/xlsx" } },
 

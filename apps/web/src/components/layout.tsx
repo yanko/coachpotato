@@ -27,6 +27,7 @@ import {
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { createPortal } from "react-dom";
 import { Toaster } from "sonner";
+import { ImportWatcher } from "@/components/import-watcher";
 import { InfoTip } from "@/components/info-tip";
 import {
   Breadcrumb,
@@ -340,6 +341,7 @@ export function AppLayout() {
         </div>
       </SidebarInset>
       <Toaster richColors position="bottom-right" />
+      <ImportWatcher />
     </SidebarProvider>
   );
 }

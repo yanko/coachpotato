@@ -51,6 +51,9 @@ const costWhy = (r: StatementRow) =>
     : r.billedShare > 0
       ? `${fmtPct(r.billedShare)} of the kWh billed, the rest estimated`
       : "Published prices and rates";
+/** The hours the statement actually has, not the whole months its rows span. */
+const dataRange = (d: { dataRange: { from: string; to: string } | null }) =>
+  d.dataRange ? `${fmtDate(d.dataRange.from)} – ${fmtDate(d.dataRange.to)}` : "no data";
 const signedCad = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : "±"}${fmtCad(Math.abs(x))}`;
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "Bill 2026-01-01" → "Bill from Jan 1, 2026"; other method names as they are. */
@@ -95,9 +98,16 @@ export function CoachPage() {
       <PageHeader
         title="Coach house"
         description={
-          d.meter
-            ? `${d.clamp.name}: coach house · ${d.meter.name}: main house + coach house`
-            : `${d.clamp.name}: coach house · costed from published prices and rates`
+          <>
+            {d.meter
+              ? `${d.clamp.name}: coach house · ${d.meter.name}: main house + coach house`
+              : `${d.clamp.name}: coach house · costed from published prices and rates`}
+            {d.dataRange ? (
+              <span className="block" data-testid="coach-range">
+                Data {dataRange(d)}
+              </span>
+            ) : null}
+          </>
         }
       >
         <div className="flex flex-wrap items-end gap-2">
@@ -141,8 +151,14 @@ export function CoachPage() {
             label="Coach house, usage all-in"
             term="coachUsageAllIn"
             value={fmtCad(t.usageAllInCad)}
-            sub={`${fmtDate(t.from)} – ${fmtDate(t.to)} · fixed charge ${d.fixedCharge.mode === "not_included" || d.fixedCharge.mode === "none" ? "not in it" : "included"}`}
-            badge={<ProvenanceBadge kind={t.costProvenance} why={costWhy(t)} />}
+            sub={`${dataRange(d)} · fixed charge ${d.fixedCharge.mode === "not_included" || d.fixedCharge.mode === "none" ? "not in it" : "included"}`}
+            badge={
+              <ProvenanceBadge
+                kind={t.costProvenance}
+                why={costWhy(t)}
+                billedShare={t.billedShare}
+              />
+            }
           />
           <Kpi
             label="Coach-house use"

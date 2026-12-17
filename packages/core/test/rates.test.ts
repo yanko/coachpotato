@@ -536,7 +536,13 @@ describe("planRateChanges", () => {
     ]);
   });
 
-  const seed = DELIVERY_RATE_SEEDS.find((r) => r.rateClass === "R1") as DeliveryRateRow;
+  // One stored R1 row for the whole of 2026 (the seed's January values).
+  const seed: DeliveryRateRow = {
+    ...(DELIVERY_RATE_SEEDS.find(
+      (r) => r.rateClass === "R1" && r.effectiveFrom === "2026-01-01",
+    ) as DeliveryRateRow),
+    effectiveTo: "2026-12-31",
+  };
   const values = {
     serviceChargeMonthly: seed.serviceChargeMonthly as number,
     distributionCentsPerKwh: seed.distributionCentsPerKwh as number,

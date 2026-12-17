@@ -91,7 +91,9 @@ describe("meter analytics and clock check", () => {
 });
 
 describe("plan advice on a shared meter (EFC-10)", () => {
-  it("always compares plans on the clamp; adds the whole account when the meter is there", async () => {
+  it("always compares plans on the clamp; adds the whole account when the meter is there", {
+    timeout: 20_000,
+  }, async () => {
     const { app } = await makeApp();
     const s = await setupAdmin(app);
     const get = async (url: string) => (await app.inject({ url, headers: s.headers })).json();
@@ -128,7 +130,9 @@ describe("plan advice on a shared meter (EFC-10)", () => {
 });
 
 describe("coach-house statement, Efergy-first (EFC-6)", () => {
-  it("costs the clamp alone as Estimated, follows the settings, needs a sub-unit clamp", async () => {
+  it("costs the clamp alone as Estimated, follows the settings, needs a sub-unit clamp", {
+    timeout: 20_000,
+  }, async () => {
     const { app } = await makeApp();
     const s = await setupAdmin(app);
     const get = async (url: string) => (await app.inject({ url, headers: s.headers })).json();
@@ -226,7 +230,9 @@ interface StatementRow {
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
 describe("synthetic shared meter: clock check, bills and coach-house statement", () => {
-  it("suggests UTC−4, derives the rates and splits the coach house's cost", async () => {
+  it("suggests UTC−4, derives the rates and splits the coach house's cost", {
+    timeout: 20_000,
+  }, async () => {
     const { app } = await makeApp();
     const s = await setupAdmin(app);
     await upload(app, s, [

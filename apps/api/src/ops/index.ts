@@ -87,6 +87,17 @@ export interface BackupInfo extends BackupManifest {
   filename: string;
   zip: { sha256: string; size: number };
   copiedTo: string | null;
+  /** The second copy failed (the backup itself is fine). */
+  copyError?: string | null;
+}
+
+/** The last nightly attempt, kept next to the backups so the Backups card can show a failure. */
+export interface NightlyRun {
+  at: string;
+  ok: boolean;
+  filename: string | null;
+  error: string | null;
+  copyError: string | null;
 }
 
 export class OpsError extends Error {
@@ -199,17 +210,25 @@ export function createBackup(ctx: OpsContext, reason: BackupReason, audit: Audit
   );
   writeFileSync(join(dir, filename), zip);
 
+  // A second copy that fails (share offline, permissions) doesn't undo the backup: it's
+  // recorded, audited and shown on the Backups card.
   let copiedTo: string | null = null;
+  let copyError: string | null = null;
   if (ctx.backupCopyDir) {
-    mkdirSync(ctx.backupCopyDir, { recursive: true });
-    copiedTo = join(ctx.backupCopyDir, filename);
-    copyFileSync(join(dir, filename), copiedTo);
+    try {
+      mkdirSync(ctx.backupCopyDir, { recursive: true });
+      copyFileSync(join(dir, filename), join(ctx.backupCopyDir, filename));
+      copiedTo = join(ctx.backupCopyDir, filename);
+    } catch (e) {
+      copyError = (e as Error).message;
+    }
   }
   const info: BackupInfo = {
     ...manifest,
     filename,
     zip: { sha256: sha256(zip), size: zip.byteLength },
     copiedTo,
+    copyError,
   };
   writeFileSync(join(dir, `${filename}.json`), JSON.stringify(info, null, 2));
 
@@ -223,11 +242,59 @@ export function createBackup(ctx: OpsContext, reason: BackupReason, audit: Audit
       size: info.zip.size,
       sha256: info.zip.sha256,
       copiedTo,
+      ...(copyError ? { copyError } : {}),
       auditHead: manifest.auditHead,
     },
   });
   if (reason === "nightly") pruneNightly(ctx, getSetting(db, "backup.keep"), audit);
   return info;
+}
+
+/**
+ * v0.6.1 "Download database (.sqlite)": a consistent copy (VACUUM INTO) of the live database.
+ * Without `full`, credentials are blanked in the copy — password hashes, sessions (with their
+ * CSRF tokens), invite and reset token hashes — and the copy is vacuumed again so the old
+ * values don't linger in its free pages. Audited either way.
+ */
+export function exportDatabase(
+  ctx: OpsContext,
+  opts: { full: boolean },
+  audit: AuditCtx,
+): { filename: string; bytes: Buffer } {
+  const db = ctx.handle.db;
+  const dir = join(ctx.configDir, "tmp");
+  mkdirSync(dir, { recursive: true });
+  const tmp = join(dir, `.export-${randomUUID()}.sqlite`);
+  try {
+    db.$client.exec(`VACUUM INTO '${tmp.replaceAll("'", "''")}'`);
+    if (!opts.full) {
+      const copy = new Database(tmp);
+      try {
+        copy.exec(`
+          UPDATE users SET password_hash = '';
+          DELETE FROM sessions;
+          UPDATE invites SET token_hash = 'redacted-' || id;
+          UPDATE password_resets SET token_hash = 'redacted-' || id;
+          VACUUM;
+        `);
+      } finally {
+        copy.close();
+      }
+    }
+    const bytes = readFileSync(tmp);
+    const name = slug(getSetting(db, "instance.name"));
+    const filename = `coachpotato-${name === "coachpotato" ? "" : `${name}-`}${stamp(new Date().toISOString())}${opts.full ? "-full" : ""}.sqlite`;
+    writeAudit(db, {
+      ...audit,
+      action: "database.download",
+      entityType: "database",
+      entityId: filename,
+      after: { copy: opts.full ? "full" : "without credentials", size: bytes.byteLength },
+    });
+    return { filename, bytes };
+  } finally {
+    rmSync(tmp, { force: true });
+  }
 }
 
 /** Backups in the backups folder, newest first (the folder is the source of truth). */
@@ -261,6 +328,59 @@ function pruneNightly(ctx: OpsContext, keep: number, audit: AuditCtx) {
       after: { keep },
     });
   }
+}
+
+const nightlyStatusFile = (ctx: Pick<OpsContext, "configDir">) =>
+  join(backupsDir(ctx), "nightly-status.json");
+const torontoDate = (iso: string) =>
+  Temporal.Instant.from(iso).toZonedDateTimeISO("America/Toronto").toPlainDate().toString();
+
+export function lastNightlyRun(ctx: Pick<OpsContext, "configDir">): NightlyRun | null {
+  try {
+    return JSON.parse(readFileSync(nightlyStatusFile(ctx), "utf8")) as NightlyRun;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * OPS-1, called every few minutes: once per local day, at or after `backup.hour`, writes the
+ * nightly backup and records the attempt. A failure is retried on the next call and audited
+ * once per day (not once per retry). Returns the attempt, or null when none was due.
+ */
+export function runNightly(
+  ctx: OpsContext,
+  now: Temporal.ZonedDateTime = Temporal.Now.zonedDateTimeISO("America/Toronto"),
+): NightlyRun | null {
+  const db = ctx.handle.db;
+  if (!getSetting(db, "backup.nightly")) return null;
+  if (now.hour < getSetting(db, "backup.hour")) return null;
+  const today = now.toPlainDate().toString();
+  if (lastNightlyLocalDate(ctx) === today) return null;
+  const prev = lastNightlyRun(ctx);
+  const at = now.toInstant().toString();
+  const actor = { type: "system" as const, name: "scheduler" };
+  let run: NightlyRun;
+  try {
+    const b = createBackup(ctx, "nightly", { actor });
+    run = { at, ok: true, filename: b.filename, error: null, copyError: b.copyError ?? null };
+  } catch (e) {
+    run = { at, ok: false, filename: null, error: (e as Error).message, copyError: null };
+    if (!prev || prev.ok || torontoDate(prev.at) !== today)
+      writeAudit(db, {
+        actor,
+        action: "backup.nightly_failed",
+        entityType: "backup",
+        after: { error: run.error },
+      });
+  }
+  try {
+    mkdirSync(backupsDir(ctx), { recursive: true });
+    writeFileSync(nightlyStatusFile(ctx), JSON.stringify(run, null, 2));
+  } catch {
+    // The backups folder itself is unwritable: the audit row and the log say so.
+  }
+  return run;
 }
 
 /** Local date (America/Toronto) of the newest nightly backup, if any. */
@@ -510,8 +630,15 @@ export interface MaintenanceInfo {
   databaseBytes: number;
   rawFiles: number;
   rawBytes: number;
+  backupsDir: string;
   backupCopyDir: string | null;
-  nightly: { enabled: boolean; hour: number; keep: number; lastLocalDate: string | null };
+  nightly: {
+    enabled: boolean;
+    hour: number;
+    keep: number;
+    lastLocalDate: string | null;
+    lastRun: NightlyRun | null;
+  };
 }
 
 export function maintenanceInfo(ctx: OpsContext): MaintenanceInfo {
@@ -525,12 +652,14 @@ export function maintenanceInfo(ctx: OpsContext): MaintenanceInfo {
     databaseBytes: size(ctx.handle.file) + size(`${ctx.handle.file}-wal`),
     rawFiles: raw.length,
     rawBytes: raw.reduce((s, f) => s + size(f), 0),
+    backupsDir: backupsDir(ctx),
     backupCopyDir: ctx.backupCopyDir,
     nightly: {
       enabled: getSetting(db, "backup.nightly"),
       hour: getSetting(db, "backup.hour"),
       keep: getSetting(db, "backup.keep"),
       lastLocalDate: lastNightlyLocalDate(ctx),
+      lastRun: lastNightlyRun(ctx),
     },
   };
 }

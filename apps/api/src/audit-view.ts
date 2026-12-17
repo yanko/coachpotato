@@ -24,7 +24,7 @@ const CATEGORY_SQL: Record<Exclude<AuditCategory, "system">, string> = {
   settings:
     "(action LIKE 'setting.%' OR action LIKE 'tariff.%' OR action LIKE 'rates.%' OR action LIKE 'override.%' OR action IN ('sensor.update', 'sensor.clock.apply'))",
   users: "action LIKE 'user.%'",
-  backups: "action LIKE 'backup.%'",
+  backups: "(action LIKE 'backup.%' OR action = 'database.download')",
   maintenance:
     "(action LIKE 'data.rebuild%' OR action LIKE 'system.factory_reset%' OR action LIKE 'system.clear_data%' OR action LIKE 'system.reset_all%')",
 };
@@ -43,7 +43,7 @@ export function auditCategory(action: string): AuditCategory {
   )
     return "settings";
   if (action.startsWith("user.")) return "users";
-  if (action.startsWith("backup.")) return "backups";
+  if (action.startsWith("backup.") || action === "database.download") return "backups";
   if (
     action.startsWith("data.rebuild") ||
     action.startsWith("system.factory_reset") ||
@@ -222,6 +222,10 @@ export function describeAudit(
       return `${who} wrote backup ${str(r.entityId)}${a.reason ? ` (${str(a.reason)})` : ""}.`;
     case "backup.restore":
       return `${who} restored backup ${str(r.entityId)}.`;
+    case "database.download":
+      return `${who} downloaded the database (${str(a.copy)}).`;
+    case "backup.nightly_failed":
+      return `The nightly backup failed: ${str(a.error)}.`;
     case "backup.prune":
       return `${who} removed old nightly backups.`;
     case "data.rebuild":

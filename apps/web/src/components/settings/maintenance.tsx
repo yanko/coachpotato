@@ -4,7 +4,7 @@
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Archive, Download, RotateCcw, ShieldCheck, Upload, Wrench } from "lucide-react";
+import { Archive, Database, Download, RotateCcw, ShieldCheck, Upload, Wrench } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { type Col, DataTable } from "@/components/data-table";
@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { api, type BackupInfo, setCsrf } from "@/lib/api";
+import { api, type BackupInfo, type MaintenanceResponse, setCsrf } from "@/lib/api";
 import { fmtWhen } from "@/lib/format";
 import { invalidateData, q, queryClient } from "@/lib/queries";
 import { useSetting } from "@/lib/settings";
@@ -170,6 +170,143 @@ function LogRetentionSettings() {
         </Button>
       </div>
     </SettingCard>
+  );
+}
+
+/**
+ * The database as a .sqlite file for other tools. Without credentials by default; a full copy
+ * (password hashes, sessions) only when asked, with a warning. Audited by the server.
+ */
+function DatabaseDownload() {
+  const [open, setOpen] = useState(false);
+  const [copy, setCopy] = useState<"without-credentials" | "full">("without-credentials");
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <Database /> Download database (.sqlite)
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Download the database"
+        description="A consistent copy of the live database as one .sqlite file, for DB Browser for SQLite, Datasette or your own scripts. docs/DATA-MODEL.md describes every table."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button asChild>
+              <a
+                href={`/api/maintenance/database?copy=${copy}`}
+                download
+                onClick={() => setTimeout(() => setOpen(false), 0)}
+              >
+                <Download /> Download
+              </a>
+            </Button>
+          </>
+        }
+      >
+        <fieldset className="grid gap-3 text-sm">
+          <legend className="sr-only">What to include</legend>
+          <label className="flex items-start gap-2">
+            <input
+              type="radio"
+              name="db-copy"
+              className="mt-1"
+              checked={copy === "without-credentials"}
+              onChange={() => setCopy("without-credentials")}
+            />
+            <span>
+              <b>Without credentials</b> (recommended)
+              <span className={`${hint} block`}>
+                Password hashes, sessions, invite and reset links and their security tokens are
+                blanked. Everything else is there.
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2">
+            <input
+              type="radio"
+              name="db-copy"
+              className="mt-1"
+              checked={copy === "full"}
+              onChange={() => setCopy("full")}
+            />
+            <span>
+              <b>Full copy</b>
+              <span className={`${hint} block`}>Exactly as stored, credentials included.</span>
+            </span>
+          </label>
+          {copy === "full" ? (
+            <Alert variant="warning" data-testid="db-full-warning">
+              <AlertTitle>Keep this file private</AlertTitle>
+              <AlertDescription>
+                It holds every user's password hash and the session tokens of everyone signed in
+                now: anyone with the file could try to crack the passwords or use a session until it
+                expires. To restore Coach Potato, use a backup instead.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+        </fieldset>
+      </Dialog>
+    </>
+  );
+}
+
+/** Where backups go, whether a second copy is set up, and how the last nightly run went. */
+function BackupStatus({ info }: { info: MaintenanceResponse["info"] }) {
+  const run = info.nightly.lastRun;
+  return (
+    <dl
+      className="mb-4 grid gap-1.5 text-sm sm:grid-cols-[max-content_1fr] sm:gap-x-4"
+      data-testid="backup-status"
+    >
+      <dt className="text-muted-foreground">Backups go to</dt>
+      <dd>
+        <code className="break-all">{info.backupsDir}</code>
+      </dd>
+      <dt className="text-muted-foreground">Second copy</dt>
+      <dd data-testid="backup-copy">
+        {info.backupCopyDir ? (
+          <>
+            <code className="break-all">{info.backupCopyDir}</code>: every new backup is also copied
+            there
+          </>
+        ) : (
+          <span className="text-status-warning">
+            Not set — backups live only in appdata; map /backup-copy to another share
+          </span>
+        )}
+      </dd>
+      <dt className="text-muted-foreground">Last nightly</dt>
+      <dd data-testid="backup-nightly">
+        {!run ? (
+          info.nightly.enabled ? (
+            `None yet; the first runs at ${String(info.nightly.hour).padStart(2, "0")}:00`
+          ) : (
+            "Nightly backups are off"
+          )
+        ) : run.ok ? (
+          <>
+            {fmtWhen(run.at)} · <Badge variant="good">OK</Badge> {run.filename}
+            {run.copyError ? (
+              <span className="text-status-warning block">
+                The second copy failed: {run.copyError}
+              </span>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {fmtWhen(run.at)} · <Badge variant="critical">Failed</Badge>{" "}
+            <span className="break-words">{run.error}</span>
+            <span className="text-muted-foreground block">
+              It's retried every few minutes until it works.
+            </span>
+          </>
+        )}
+      </dd>
+    </dl>
   );
 }
 
@@ -398,10 +535,10 @@ export function MaintenanceSettings() {
           <>
             Database {fmtBytes(info.databaseBytes)} · {info.rawFiles} raw files (
             {fmtBytes(info.rawBytes)})
-            {info.backupCopyDir ? ` · copied to ${info.backupCopyDir}` : ""}
           </>
         }
       >
+        <BackupStatus info={info} />
         <div className="mb-3 flex flex-wrap gap-2">
           <Button onClick={() => backup.mutate()} disabled={backup.isPending}>
             <Archive /> {backup.isPending ? "Backing up…" : "Back up now"}
@@ -409,6 +546,7 @@ export function MaintenanceSettings() {
           <Button variant="outline" onClick={() => fileRef.current?.click()}>
             <Upload /> Restore from a file…
           </Button>
+          <DatabaseDownload />
           <input
             ref={fileRef}
             type="file"

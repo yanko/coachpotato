@@ -46,7 +46,7 @@ Either:
 1. Click the container icon → **WebUI** (or open `http://<server>:8080`).
 2. The setup page asks for an **admin** username and password. There's no default account.
 3. Import data: **Imports** → drop `HH.CSV`, `DD.CSV`, `MM.CSV` from the E-Max USB stick (and the Hydro One Green Button XML if you have it), or copy them into the inbox share.
-4. **Settings → Backups**: check that nightly backups are on and, if you mapped a backup copy folder, that the page says "New backups are also copied to /backup-copy".
+4. **Settings → Backups**: check that nightly backups are on and that **Second copy** shows `/backup-copy` (if it says "Not set", the folder isn't mapped). **Last nightly** shows the time and result of the latest nightly backup, including the error if it failed.
 
 ### 1.5 Map the inbox share on a Mac or PC
 Once the share is mapped, you can save Hydro One's Green Button file straight into it. The dashboard reminds you when the meter data is more than 35 days old; one download covers up to 24 months, and files that overlap what's already imported merge without duplicates.

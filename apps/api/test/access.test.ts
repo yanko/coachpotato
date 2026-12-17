@@ -131,6 +131,10 @@ const EXPECTED: Record<string, { access: Access; sample: Sample }> = {
   "GET /api/audit/verify": { access: "admin", sample: { url: "/api/audit/verify" } },
   "GET /api/audit/export.csv": { access: "admin", sample: { url: "/api/audit/export.csv" } },
   "GET /api/maintenance": { access: "admin", sample: { url: "/api/maintenance" } },
+  "GET /api/maintenance/database": {
+    access: "admin",
+    sample: { url: "/api/maintenance/database" },
+  },
   "POST /api/backups": { access: "admin", sample: { url: "/api/backups" } },
   "GET /api/backups/:name/download": {
     access: "admin",

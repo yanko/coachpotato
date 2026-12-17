@@ -319,7 +319,9 @@ export async function importFile(db: Db, o: ImportOptions): Promise<ImportResult
       const before = new Map(
         [...sensorIds].map(([ext, id]) => [ext, snapshot(db, id, parsed.granularity)]),
       );
-      const figuresBefore = monthFigures(db);
+      // The statement is hourly: daily and monthly files can't move it (EFC-9).
+      const hourly = parsed.granularity === "hour";
+      const figuresBefore = hourly ? monthFigures(db) : {};
       writeParsedRows(db, file.id, parsed, sensorIds);
       for (const id of sensorIds.values()) deriveSensor(db, id, parsed.granularity);
       const delta = [...sensorIds].map(([ext, id]) => {
@@ -327,7 +329,9 @@ export async function importFile(db: Db, o: ImportOptions): Promise<ImportResult
         const a = snapshot(db, id, parsed.granularity);
         return computeDelta(ext, parsed.granularity, b.m, a.m, b.c, a.c);
       });
-      const moves = diffMoves(figuresBefore, monthFigures(db));
+      const moves = hourly
+        ? diffMoves(figuresBefore, monthFigures(db))
+        : { moved: [], newMonths: [] };
       writeAudit(db, {
         ...auditBase,
         action: "import.commit",

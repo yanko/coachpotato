@@ -9,7 +9,6 @@ import {
   hasRateChanges,
   type ParseResult,
   type ProposedRow,
-  parseWithTemplate,
   planRateChanges,
   type RateChange,
   type RateTemplate,
@@ -22,7 +21,7 @@ import type { Db } from "../db/index.ts";
 import { rateSources, rateTemplateVersions, settings, tariffPrices } from "../db/schema.ts";
 import { getSetting, tariffRows } from "../settings.ts";
 import { type FetchOptions, FetchRefused, safeFetch } from "./fetch.ts";
-import { locate } from "./locate.ts";
+import { PARSE_TIMEOUT_MS, parseInWorker } from "./sandbox.ts";
 
 export type AuditCtx = { actor: Actor; ip?: string; requestId?: string };
 
@@ -252,6 +251,7 @@ export async function runSource(
   src: { id: number | null; name: string; url: string },
   template: RateTemplate,
   fetchOpts: FetchOptions,
+  parseTimeoutMs = PARSE_TIMEOUT_MS,
 ): Promise<SourceRun> {
   const base = {
     sourceId: src.id,
@@ -269,15 +269,15 @@ export async function runSource(
     const msg = e instanceof FetchRefused ? e.message : `fetch failed: ${(e as Error).message}`;
     return { ...base, ok: false, error: `Couldn't fetch the page: ${msg}` };
   }
-  const doc = await locate(template, page.contentType, page.body);
-  if ("error" in doc)
+  const parsed = await parseInWorker(template, page.contentType, page.body, parseTimeoutMs);
+  if ("error" in parsed)
     return {
       ...base,
       fetchedUrl: page.url,
       ok: false,
-      error: `The page can't be read: ${doc.error}`,
+      error: `The page can't be read: ${parsed.error}`,
     };
-  const result = parseWithTemplate(template, doc);
+  const { result } = parsed;
   const { rows, ...parse } = result;
   const bad = result.checks.filter((c) => !c.ok);
   const error = result.ok

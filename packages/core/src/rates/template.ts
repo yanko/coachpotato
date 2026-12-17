@@ -207,12 +207,16 @@ export function readNumber(
   unit: RateUnit,
   absent: readonly string[] = DEFAULT_ABSENT,
 ): { value: number } | { absent: true } | { problem: string } {
-  const t = text.replace(/\s+/g, " ").trim();
-  const bare = t.replace(/(\s+\d{1,2})+$/, "").trim(); // footnote marks after a "-" or "N/A"
-  if (absent.includes(t) || absent.includes(bare)) return { absent: true };
-  const m = /([-−–]?)\s*(\$|¢)?\s*([-−–]?)\s*(\d[\d,]*(?:\.\d+)?)\s*(¢|\$)?/.exec(t);
+  // Words split on single spaces, so no pattern below can backtrack on a run of them; a cell
+  // is short, and anything past 400 characters isn't a rate.
+  const words = text.slice(0, 400).split(/\s/).filter(Boolean);
+  const t = words.join(" ");
+  const bare = [...words];
+  while (bare.length > 1 && /^\d{1,2}$/.test(bare.at(-1) as string)) bare.pop(); // footnote marks
+  if (absent.includes(t) || absent.includes(bare.join(" "))) return { absent: true };
+  const m = /([-−–]?) ?([$¢]?) ?([-−–]?) ?(\d[\d,]*(?:\.\d+)?) ?([¢$]?)/.exec(t);
   if (!m) return { problem: `no number in “${t}”` };
-  const symbol = m[2] ?? m[5];
+  const symbol = m[2] || m[5];
   if (symbol === "$" && unit.startsWith("cents"))
     return { problem: `“${t}” is in dollars but the template says ${label(unit)}` };
   if (symbol === "¢" && unit.startsWith("dollars"))
@@ -388,7 +392,8 @@ export function parseWithTemplate(t: RateTemplate, doc: LocatedDocument): ParseR
   if (errors.length) return { ok: false, rows: [], checks, errors, effectiveTo: t.effectiveTo };
   const absent = t.absent ?? DEFAULT_ABSENT;
   const pageDate = t.effectiveFrom ? findDate(t.effectiveFrom, doc.pageText, false) : null;
-  const merged = new Map<string, { date: string; values: Record<string, number> }>();
+  // Values go in a Map: field names come from the template, never onto an object directly.
+  const merged = new Map<string, { date: string; values: Map<string, number> }>();
 
   for (const [bi, b] of t.blocks.entries()) {
     const loc = doc.blocks[bi];
@@ -402,9 +407,9 @@ export function parseWithTemplate(t: RateTemplate, doc: LocatedDocument): ParseR
       continue;
     }
     for (const r of b.records) {
-      const into: { date: string; values: Record<string, number> } = merged.get(r.key) ?? {
+      const into: { date: string; values: Map<string, number> } = merged.get(r.key) ?? {
         date,
-        values: {},
+        values: new Map(),
       };
       if (into.date !== date) {
         errors.push(
@@ -416,13 +421,14 @@ export function parseWithTemplate(t: RateTemplate, doc: LocatedDocument): ParseR
       for (const [field, spec] of Object.entries(r.fields)) {
         const check = readField(t, field, spec, loc, absent);
         checks.push({ key: r.key, ...check });
-        if (check.ok) into.values[field] = check.value as number;
+        if (check.ok) into.values.set(field, check.value as number);
       }
     }
   }
   const ok = !errors.length && checks.length > 0 && checks.every((c) => c.ok);
-  const rows: ProposedRow[] = [...merged].map(([key, { date, values }]) =>
-    t.target === "rpp"
+  const rows: ProposedRow[] = [...merged].map(([key, { date, values: v }]) => {
+    const values = Object.fromEntries(v);
+    return t.target === "rpp"
       ? { target: "rpp", plan: key as Plan, effectiveFrom: date, prices: values }
       : {
           target: "delivery",
@@ -430,8 +436,8 @@ export function parseWithTemplate(t: RateTemplate, doc: LocatedDocument): ParseR
           effectiveFrom: date,
           values,
           carryOver: [...(t.carryOver ?? [])],
-        },
-  );
+        };
+  });
   return { ok, rows: ok ? rows : [], checks, errors, effectiveTo: t.effectiveTo };
 }
 

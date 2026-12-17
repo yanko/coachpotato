@@ -11,6 +11,7 @@ import {
   safeFetch,
 } from "../src/rates/fetch.ts";
 import { locate, locateHtml } from "../src/rates/locate.ts";
+import { parseInWorker } from "../src/rates/sandbox.ts";
 import { makeApp, RATE_FIXTURES, setupAdmin } from "./helpers.ts";
 
 const PUBLIC: Address = { address: "93.184.215.14", family: 4 };
@@ -258,6 +259,29 @@ describe("RS-2 locating", () => {
 });
 
 /** A minimal one-page PDF with one line of Helvetica text per entry. */
+describe("RS-2 a template's patterns can't stall the server", () => {
+  const page = Buffer.from(
+    `<p>${"a".repeat(40)}!</p><table><tr><th>Tier</th><th>Price</th></tr><tr><td>Tier 1</td><td>9</td></tr></table>`,
+  );
+  const template = (after: string) =>
+    ({
+      schema: 1,
+      target: "rpp",
+      sourceType: "html-table",
+      effectiveTo: { rule: "open" },
+      blocks: [{ locator: { after }, records: [] }],
+    }) as unknown as RateTemplate;
+
+  it("a pattern that backtracks for ever is stopped and reported; a normal one runs", async () => {
+    const t0 = Date.now();
+    const slow = await parseInWorker(template("^(a+)+$"), "text/html", page, 1000);
+    expect(slow).toEqual({ error: expect.stringMatching(/took over 1 s and was stopped/) });
+    expect(Date.now() - t0).toBeLessThan(5000);
+    const fine = await parseInWorker(template("a!$"), "text/html", page, 5000);
+    expect(fine).toMatchObject({ result: { ok: false, checks: [] } });
+  });
+});
+
 function syntheticPdf(lines: string[]): Buffer {
   const esc = (s: string) => s.replace(/[\\()]/g, (c) => `\\${c}`);
   const content = `BT /F1 12 Tf 72 720 Td ${lines.map((l, i) => `${i ? "0 -16 Td " : ""}(${esc(l)}) Tj`).join(" ")} ET`;

@@ -84,7 +84,7 @@ Each field is `{ "value": ref, "range": [min, max] }` or `{ "sum": [ref, ref, �
   - A sum adds its parts. Parts that read as `absent` (`N/A`, `-`) count as 0, but at least one part needs a value.
   - A part marked `"optional": true` may be missing from the page entirely; it then counts as absent. Use this for a row the publisher sometimes hides, such as Hydro One's "Cost adjustment", which was commented out of the page in December 2026.
 - **range:** the value must fall inside it (inclusive, in the stored unit). It's a sanity bound, not an expected value: on-peak TOU 5–60 ¢, for example.
-- **Regex:** patterns are case-insensitive JavaScript regular expressions. In JSON, a backslash is written twice: `"\\d"`.
+- **Regex:** patterns are case-insensitive JavaScript regular expressions. In JSON, a backslash is written twice: `"\\d"`. Reading a page runs in a separate worker thread that is stopped after 10 s, so a pattern that backtracks badly (such as `(a+)+$`) fails that source with "took over 10 s and was stopped" instead of stalling the app. Prefer plain, anchored patterns.
 
 **Any problem fails the whole source:** a value out of range, a missing row, a date that doesn't parse. Test shows each problem, Check reports the source as failed, and nothing from it can be applied.
 

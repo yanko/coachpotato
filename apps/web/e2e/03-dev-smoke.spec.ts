@@ -25,6 +25,7 @@ const PAGES = [
   "/settings?tab=sensors",
   "/settings?tab=tariffs",
   "/settings?tab=delivery",
+  "/settings?tab=rates",
   "/settings?tab=holidays",
   "/settings?tab=backups",
 ];

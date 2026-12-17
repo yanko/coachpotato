@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Check for rate updates** (Settings → Rate sources, admin): reads the OEB electricity-prices page and Hydro One's rates page, shows what differs from the stored prices and delivery rates (new, changed and end-dated rows, with effective dates and the page address), and applies only what you approve. A page that doesn't parse completely is reported and changes nothing. Both the check and the approval are audited.
+- Rate sources are editable: each has a declarative JSON template (where the values are, their units, effective-date rules and sanity ranges) with Test (a dry run that saves nothing), Save (numbered, audited versions), import, export and paste. `docs/RATE-TEMPLATES.md` describes the format; `node scripts/rate-template.mjs inspect|test` helps write one.
+- A monthly CI job runs the shipped templates against the live pages and opens an issue when a page stops parsing or the rates change.
+- Slow tests (over 2 s locally, 8 s on CI) are listed as warnings and in the CI job summary.
+
+### Changed
+- Outbound requests: Coach Potato now goes online only when an admin clicks **Check for rate updates** or **Test**, and only to the listed sources (https, public addresses; no cookies, credentials or personal data). It made none before.
+
 ### Fixed
 - Tests remove the temp folders they create (also when a test fails), and a test run fails if one is left behind. Before, every run left its databases and uploads in the system temp folder, so local real-data runs left copies of real data there. The e2e server removes its folder on shutdown too.
 

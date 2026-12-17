@@ -183,6 +183,36 @@ const EXPECTED: Record<string, { access: Access; sample: Sample }> = {
     access: "admin",
     sample: { url: "/api/invites/999999/revoke" },
   },
+  // §4.15 rate sources (admin). Fetches answer from the saved snapshots (helpers).
+  "GET /api/rates/sources": { access: "admin", sample: { url: "/api/rates/sources" } },
+  "POST /api/rates/sources": {
+    access: "admin",
+    sample: { url: "/api/rates/sources", payload: { name: "x", url: "http://x", enabled: true } },
+  },
+  "PUT /api/rates/sources/:id": {
+    access: "admin",
+    sample: {
+      url: "/api/rates/sources/999999",
+      payload: { name: "x", url: "https://x.org", enabled: true },
+    },
+  },
+  "DELETE /api/rates/sources/:id": {
+    access: "admin",
+    sample: { url: "/api/rates/sources/999999" },
+  },
+  "POST /api/rates/sources/:id/template": {
+    access: "admin",
+    sample: { url: "/api/rates/sources/999999/template", payload: { template: {} } },
+  },
+  "POST /api/rates/sources/:id/test": {
+    access: "admin",
+    sample: { url: "/api/rates/sources/999999/test", payload: { template: {} } },
+  },
+  "POST /api/rates/check": { access: "admin", sample: { url: "/api/rates/check" } },
+  "POST /api/rates/apply": {
+    access: "admin",
+    sample: { url: "/api/rates/apply", payload: { checkId: "nope", sourceIds: [] } },
+  },
   // LOG-3 (admin). The stream gets an invalid filter, so an allowed caller sees a 400 instead of
   // an endless response.
   "GET /api/logs": { access: "admin", sample: { url: "/api/logs" } },

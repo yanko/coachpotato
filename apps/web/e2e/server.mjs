@@ -20,6 +20,8 @@ const child = spawn(process.execPath, [resolve(here, "../../api/src/main.ts")], 
     AUTH_RATE_PER_MIN: "1000",
     // Every page load sends a browser-log batch; the suite loads far more than 60 a minute.
     CLIENT_LOG_RATE_PER_MIN: "1000",
+    // Rate sources (SPEC §4.15) answer from saved snapshots: the tests never go online.
+    COACHPOTATO_RATE_FIXTURES: resolve(here, "../../../tests/fixtures/rates"),
     WEB_DIST: resolve(here, "../dist"),
     LOG_LEVEL: "warn",
   },

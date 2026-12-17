@@ -22,7 +22,7 @@ const CATEGORY_SQL: Record<Exclude<AuditCategory, "system">, string> = {
   "sign-in": "action LIKE 'auth.%'",
   imports: "(action LIKE 'import.%' OR action = 'sensor.create')",
   settings:
-    "(action LIKE 'setting.%' OR action LIKE 'tariff.%' OR action LIKE 'override.%' OR action IN ('sensor.update', 'sensor.clock.apply'))",
+    "(action LIKE 'setting.%' OR action LIKE 'tariff.%' OR action LIKE 'rates.%' OR action LIKE 'override.%' OR action IN ('sensor.update', 'sensor.clock.apply'))",
   users: "action LIKE 'user.%'",
   backups: "action LIKE 'backup.%'",
   maintenance:
@@ -37,7 +37,7 @@ export function auditCategory(action: string): AuditCategory {
   if (action.startsWith("auth.")) return "sign-in";
   if (action.startsWith("import.") || action === "sensor.create") return "imports";
   if (
-    /^(setting|tariff|override)\./.test(action) ||
+    /^(setting|tariff|rates|override)\./.test(action) ||
     action === "sensor.update" ||
     action === "sensor.clock.apply"
   )
@@ -179,6 +179,27 @@ export function describeAudit(
       return `${who} edited ${str(a.plan ?? b.plan)} prices from ${str(a.effectiveFrom ?? b.effectiveFrom)}.`;
     case "tariff.seed":
       return `${who} loaded the built-in tariff rows.`;
+    case "rates.source.seed":
+      return `${who} loaded the built-in rate sources.`;
+    case "rates.source.create":
+      return `${who} added rate source ${q(a.name)}.`;
+    case "rates.source.update":
+      return `${who} edited rate source ${q(a.name ?? b.name)}${a.enabled !== b.enabled ? (a.enabled ? " and enabled it" : " and disabled it") : ""}.`;
+    case "rates.source.delete":
+      return `${who} removed rate source ${q(b.name)}.`;
+    case "rates.template.save":
+      return `${who} saved version ${str(a.version)} of rate source #${str(r.entityId)}'s template${a.note ? ` (${str(a.note)})` : ""}.`;
+    case "rates.test":
+      return `${who} tested rate source ${q(a.name)}: ${a.ok ? "parsed" : `failed (${str(a.error)})`}.`;
+    case "rates.check": {
+      const list =
+        (a.sources as { name: string; ok: boolean; changes: number }[] | undefined) ?? [];
+      return `${who} checked for rate updates: ${list.map((x) => `${x.name} ${x.ok ? `${x.changes} change${x.changes === 1 ? "" : "s"}` : "failed"}`).join(", ") || "no sources enabled"}.`;
+    }
+    case "rates.apply":
+      return `${who} applied ${(a.changes as unknown[] | undefined)?.length ?? 0} rate change(s) from ${((a.sources as { name: string }[] | undefined) ?? []).map((x) => x.name).join(", ")}.`;
+    case "rates.reject":
+      return `${who}'s rate-source request was refused: ${str(a.error)}.`;
     case "override.create":
       return `${who} added an adjustment (${str(a.op)}, ${str(a.from)} → ${str(a.to)})${a.reason ? `: ${str(a.reason)}` : ""}.`;
     case "override.revert":

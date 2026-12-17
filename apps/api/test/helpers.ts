@@ -5,9 +5,12 @@ import { expect, inject } from "vitest";
 import { buildApp } from "../src/app.ts";
 import { type Config, loadConfig } from "../src/config.ts";
 import { type Db, openDbHandle } from "../src/db/index.ts";
+import { type FetchOptions, fixtureFetch } from "../src/rates/fetch.ts";
 import { ensureTariffSeeds } from "../src/settings.ts";
 
 export const FIXTURE_DIR = resolve(import.meta.dirname, "../../../tests/fixtures/synthetic");
+/** Saved rate-page snapshots (named as `fixtureFetch` looks them up). */
+export const RATE_FIXTURES = resolve(import.meta.dirname, "../../../tests/fixtures/rates");
 export const SYNTHETIC = FIXTURE_DIR;
 export const XLSX = "calculator.synthetic.xlsx";
 /** Import order used by the acceptance tests. */
@@ -63,7 +66,15 @@ export function testConfig(over: Partial<Config> = {}): Config {
   };
 }
 
-export async function makeApp(over: Partial<Config> = {}, onRoute?: (r: RouteOptions) => void) {
+/**
+ * A test app. Rate sources are fetched from the saved snapshots, never the network, unless a
+ * test passes its own `rateFetch`.
+ */
+export async function makeApp(
+  over: Partial<Config> = {},
+  onRoute?: (r: RouteOptions) => void,
+  rateFetch: FetchOptions = fixtureFetch(RATE_FIXTURES),
+) {
   const config = testConfig(over);
   // A real file in a temp CONFIG_DIR: restore and factory reset replace it.
   const handle = openDbHandle(join(config.configDir, "coachpotato.db"));
@@ -73,6 +84,7 @@ export async function makeApp(over: Partial<Config> = {}, onRoute?: (r: RouteOpt
     onRoute,
     controlToken: CONTROL_TOKEN,
     logEcho: false,
+    rateFetch,
   });
   await app.ready();
   owned[scope()].closers.push(async () => {

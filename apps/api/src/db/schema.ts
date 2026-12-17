@@ -305,3 +305,33 @@ export const settings = sqliteTable("settings", {
   updatedAt: text("updated_at").notNull(),
   updatedBy: text("updated_by").notNull(),
 });
+
+/**
+ * Rate sources (SPEC §4.15 RS-1): pages "Check for rate updates" may fetch. The template lives in
+ * `rate_template_versions`; `version` names the one in use.
+ */
+export const rateSources = sqliteTable("rate_sources", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  url: text("url").notNull(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull(),
+  version: integer("version").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  updatedBy: text("updated_by").notNull(),
+});
+
+/** Every saved template, numbered per source; rows are only added (a restore saves a new one). */
+export const rateTemplateVersions = sqliteTable(
+  "rate_template_versions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    sourceId: integer("source_id").notNull(),
+    version: integer("version").notNull(),
+    templateJson: text("template_json").notNull(),
+    savedAt: text("saved_at").notNull(),
+    savedBy: text("saved_by").notNull(),
+    note: text("note"),
+  },
+  (t) => [uniqueIndex("rate_template_versions_source_idx").on(t.sourceId, t.version)],
+);

@@ -18,6 +18,7 @@ import {
   type OverridesResponse,
   type OverviewResponse,
   type QualitySummaryResponse,
+  type RateSourceView,
   type SensorView,
   type SettingsMap,
   type SourceFile,
@@ -129,6 +130,11 @@ export const q = {
     queryOptions({
       queryKey: ["settings"],
       queryFn: () => api.get<{ settings: SettingsMap }>("/api/settings"),
+    }),
+  rateSources: () =>
+    queryOptions({
+      queryKey: ["rate-sources"],
+      queryFn: () => api.get<{ sources: RateSourceView[] }>("/api/rates/sources"),
     }),
   tariffs: () =>
     queryOptions({

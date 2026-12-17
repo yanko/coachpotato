@@ -107,6 +107,25 @@ for (const r of rows.filter((x) => x.licence === "Apache-2.0")) {
     );
 }
 
+// Packages that bundle other projects' code and ship those licences in dist/licenses (unpdf
+// bundles Mozilla's pdf.js, Apache-2.0, and its image decoders): copied in full as well.
+const BUNDLES = rows.filter((r) => r.path && existsSync(join(r.path, "dist", "licenses")));
+if (BUNDLES.length) lines.push("## Bundled code: its licences", "");
+for (const r of BUNDLES) {
+  lines.push(`### ${r.name} ${r.version} (${r.licence}) bundles`, "");
+  for (const { f, text } of fileText(join(r.path, "dist", "licenses"), /./))
+    lines.push(
+      `<details><summary>${f}</summary>`,
+      "",
+      "```text",
+      text,
+      "```",
+      "",
+      "</details>",
+      "",
+    );
+}
+
 lines.push("## All production packages", "", "| Package | Version | Licence |", "|---|---|---|");
 for (const r of rows) lines.push(`| ${r.name} | ${r.version} | ${r.licence} |`);
 lines.push("");

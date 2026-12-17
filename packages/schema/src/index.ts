@@ -39,6 +39,10 @@ const nonNegative = z.number().min(0);
 /** Per-sensor settings (SPEC §3, §5). All editable in the UI. */
 export const SensorSettings = z.object({
   role: SensorRole.default("sub_unit"),
+  /**
+   * Not shown in Settings: imported files already carry kWh worked out with the hub's own voltage
+   * (a scale error is the calibration factor's job). Kept for live capture (Phase 8: A × V).
+   */
   voltage: positive.default(240),
   calibrationFactor: positive.default(1),
   clockMode: ClockMode.default("device_standard_time"),
@@ -177,19 +181,12 @@ export const DeliveryRateRow = z
   });
 export type DeliveryRateRow = z.infer<typeof DeliveryRateRow>;
 
-export const Location = z.object({
-  city: z.string().max(80).nullable(),
-  latitude: z.number().min(-90).max(90).nullable(),
-  longitude: z.number().min(-180).max(180).nullable(),
-});
-
 /**
  * Every editable app-wide setting: key → schema. A key that isn't stored uses the default the
  * API takes from @coachpotato/core's seeds (never an invented number).
  */
 export const SETTINGS = {
   "instance.name": z.string().trim().min(1).max(40),
-  location: Location,
   "tariff.periods.tou": TouPeriods,
   "tariff.periods.ulo": UloPeriods,
   "tariff.summer": MonthRange,

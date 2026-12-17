@@ -37,7 +37,6 @@ import { type AuditCtx, createBackup, type OpsContext, OpsError } from "./index.
 /** Plain names for the settings a confirmation lists. */
 const LABELS: Record<SettingKey, string> = {
   "instance.name": "Instance name",
-  location: "Location",
   "tariff.periods.tou": "TOU periods",
   "tariff.periods.ulo": "ULO periods",
   "tariff.summer": "Summer months",

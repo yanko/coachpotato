@@ -144,7 +144,7 @@ export function ChartCard<R>({
           </>
         ) : (
           <div className="max-h-[420px] overflow-auto rounded-md border">
-            <Table>
+            <Table aria-label={title}>
               <TableHeader className="bg-card sticky top-0">
                 <TableRow>
                   {columns.map((c) => (

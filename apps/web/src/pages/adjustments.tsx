@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { api, type ChangesResponse, type OverrideOp, type OverrideRow } from "@/lib/api";
 import { fmtKwh, fmtMonth, fmtShort } from "@/lib/format";
-import { LAYER_INFO, LAYERS } from "@/lib/layer";
+import { CALIBRATED_IS_ADJUSTED, LAYER_INFO, LAYERS } from "@/lib/layer";
 import { invalidateData, q } from "@/lib/queries";
 import { useCan } from "@/lib/role";
 
@@ -278,6 +278,8 @@ function WhatChanged() {
   if (r.isError) return <LoadError error={r.error} />;
   const c = r.data as Required<ChangesResponse>;
   if (!c.totals) return null;
+  // This table is one sensor's: its own factor decides.
+  const identity = c.sensor?.settings.calibrationFactor === 1;
   const changed = c.months.filter(
     (m) =>
       Math.abs(m.adjusted.measuredKwh - m.cleaned.measuredKwh) > 0.005 ||
@@ -312,6 +314,11 @@ function WhatChanged() {
                   title={LAYER_INFO[l].help}
                 >
                   {LAYER_INFO[l].label}
+                  {l === "calibrated" && identity ? (
+                    <span className="block font-normal" data-testid="calibrated-identity">
+                      {CALIBRATED_IS_ADJUSTED}
+                    </span>
+                  ) : null}
                 </th>
               ))}
             </tr>

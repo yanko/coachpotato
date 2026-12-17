@@ -23,7 +23,9 @@ function comments(): Map<string, string> {
   const src = readFileSync(SCHEMA_FILE, "utf8");
   const out = new Map<string, string>();
   const tables = [
-    ...src.matchAll(/(?:\/\*\*((?:(?!\*\/)[\s\S])*?)\*\/\s*)?export const \w+ = sqliteTable\(\s*"(\w+)"/g),
+    ...src.matchAll(
+      /(?:\/\*\*((?:(?!\*\/)[\s\S])*?)\*\/\s*)?export const \w+ = sqliteTable\(\s*"(\w+)"/g,
+    ),
   ];
   tables.forEach((m, i) => {
     const name = m[2] as string;
@@ -50,15 +52,14 @@ function usual(col: string, table: string): string | null {
 
 export function renderDataModel(): string {
   const docs = comments();
-  const tables = Object.values(schema)
-    .filter((v): v is SQLiteTable => {
+  const tables = (Object.values(schema) as unknown[])
+    .flatMap((v) => {
       try {
-        return !!getTableConfig(v as SQLiteTable).name;
+        return [getTableConfig(v as SQLiteTable)];
       } catch {
-        return false;
+        return [];
       }
     })
-    .map((t) => getTableConfig(t))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const lines: string[] = [
@@ -105,9 +106,8 @@ export function renderDataModel(): string {
     const refs = new Map<string, string>();
     for (const fk of t.foreignKeys) {
       const r = fk.reference();
-      r.columns.forEach((c, i) =>
-        refs.set(c.name, `${getTableConfig(r.foreignTable).name}.${r.foreignColumns[i]?.name}`),
-      );
+      for (const [i, c] of r.columns.entries())
+        refs.set(c.name, `${getTableConfig(r.foreignTable).name}.${r.foreignColumns[i]?.name}`);
     }
     for (const c of t.columns) {
       const facts = [c.getSQLType()];
@@ -136,7 +136,7 @@ export function renderDataModel(): string {
 /** Tables without a description: the test lists them, so a new table gets one. */
 export function undocumentedTables(): string[] {
   const docs = comments();
-  return Object.values(schema)
+  return (Object.values(schema) as unknown[])
     .flatMap((v) => {
       try {
         return [getTableConfig(v as SQLiteTable).name];

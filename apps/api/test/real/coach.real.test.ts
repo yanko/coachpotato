@@ -12,10 +12,19 @@ describeReal("real coach house on a shared meter", () => {
     const tol = c.tolerance;
     const { app } = await makeApp();
     const s = await setupAdmin(app);
-    await upload(app, s, [
-      { name: "HH.CSV", bytes: realFile("hh") },
-      { name: "gb.xml", bytes: realFile("espi") },
-    ]);
+    await upload(app, s, [{ name: "HH.CSV", bytes: realFile("hh") }]);
+    // EFC-6: the Efergy export alone gives a full statement, every month Estimated.
+    const alone = (await app.inject({ url: "/api/coach", headers: s.headers })).json();
+    expect(alone.available).toBe(true);
+    expect(alone.statement.rows.length).toBeGreaterThan(6);
+    for (const row of alone.statement.rows) {
+      expect(row.costProvenance).toBe("estimated");
+      expect(row.usageAllInCad).toBeGreaterThan(0);
+    }
+    const gb = (await upload(app, s, [{ name: "gb.xml", bytes: realFile("espi") }])).json();
+    // EFC-9: the covered months are listed as now billed.
+    const nowBilled = gb.files[0].moved.filter((m: { reason: string }) => m.reason === "billed");
+    expect(nowBilled.length).toBeGreaterThan(6);
     const sensors = (await app.inject({ url: "/api/sensors", headers: s.headers })).json().sensors;
     const clamp = sensors.find((x: { kind: string }) => x.kind === "ct");
     await app.inject({
@@ -66,8 +75,9 @@ describeReal("real coach house on a shared meter", () => {
       })
     ).json().statement;
     const t = est.total;
-    near(t.coachKwh, st.coachKwh, st.coachKwh * tol.statementKwhRel, "statement kWh");
-    near(t.estimatedKwh, st.estimatedKwh, st.estimatedKwh * tol.estimatedKwhRel, "estimated kWh");
+    near(t.kwh, st.coachKwh, st.coachKwh * tol.statementKwhRel, "statement kWh");
+    const estKwh = t.kwhBySource.meter + t.kwhBySource.pattern;
+    near(estKwh, st.estimatedKwh, st.estimatedKwh * tol.estimatedKwhRel, "estimated kWh");
     near(t.usageAllInCad, st.allInCad, tol.allInCad, "all-in $");
     for (const k of ["off", "mid", "on"] as const) {
       const p = t.byPeriod[k];
@@ -76,12 +86,34 @@ describeReal("real coach house on a shared meter", () => {
       near((p.allInCad / p.kwh) * 100, st.byPeriod[k].allInCents, 0.05, `${k} ¢/kWh`);
     }
     const jan = est.rows.find((x: { key: string }) => x.key === "2026-01");
-    near(jan.coachKwh, st.january.kwh, tol.januaryKwh, "Jan kWh");
+    near(jan.kwh, st.january.kwh, tol.januaryKwh, "Jan kWh");
     near(jan.usageAllInCad, st.january.cad, tol.januaryCad, "Jan $");
     for (const k of ["off", "mid", "on"] as const) {
       near(jan.byPeriod[k].kwh, st.january[k].kwh, tol.januaryKwh, `Jan ${k} kWh`);
       near(jan.byPeriod[k].allInCad, st.january[k].cad, tol.januaryCad, `Jan ${k} $`);
     }
     expect(jan.fixedChargeCad).toBeNull();
+
+    // Golden (EFC-4): per bill period, the estimate for the same hours is within 3 % of billed,
+    // and within 1 % over all billed periods. (Only the relative error is printed.)
+    const byBill = (
+      await app.inject({ url: "/api/coach?estimate=true&by=bill", headers: s.headers })
+    ).json().statement;
+    let worst = 0;
+    let billed = 0;
+    for (const row of byBill.rows) {
+      // A bill period that starts before the meter export is partly estimated: skip it.
+      if (row.costProvenance !== "billed") continue;
+      billed++;
+      const rel = Math.abs(row.billedMinusEstimateCad) / row.usageAllInCad;
+      worst = Math.max(worst, rel);
+      expect(rel, `bill period ${row.key}`).toBeLessThan(0.03);
+    }
+    expect(billed).toBeGreaterThanOrEqual(byBill.rows.length - 1);
+    const totalRel = Math.abs(byBill.total.billedMinusEstimateCad) / byBill.total.usageAllInCad;
+    console.log(
+      `estimate vs billed: worst period ${(worst * 100).toFixed(2)} %, all periods ${(totalRel * 100).toFixed(2)} %`,
+    );
+    expect(totalRel).toBeLessThan(0.01);
   });
 });

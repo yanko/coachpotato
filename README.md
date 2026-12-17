@@ -67,6 +67,7 @@ Environment variables (all optional):
 | `SESSION_TTL_HOURS` | `336` | Session lifetime |
 | `LOGIN_MAX_FAILED` / `LOGIN_LOCK_MINUTES` | `5` / `15` | Login lockout |
 | `AUTH_RATE_PER_MIN` | `10` | Requests a minute per IP on sign-in, setup, password change and invite/reset links |
+| `CLIENT_LOG_RATE_PER_MIN` | `60` | Browser log batches a minute per signed-in user (a sixth of it for the sign-in page) |
 | `INBOX_POLL_MS` | `5000` | Inbox scan interval |
 | `LOG_LEVEL` | `info` | Log level |
 

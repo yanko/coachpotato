@@ -4,6 +4,7 @@
  * change is a stored, audited row.
  */
 import {
+  DELIVERY_RATE_SEEDS,
   type EnergyCostOptions,
   HST_SEEDS,
   holidayDateSet,
@@ -39,6 +40,9 @@ export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValue<K> } = {
   "coach.fixedCharge": { mode: "not_included", percent: null },
   "coach.gapEstimation": false,
   "coach.rates": null,
+  "delivery.rateClass": "R1",
+  "delivery.rates": DELIVERY_RATE_SEEDS,
+  "account.plan": "tou",
   "backup.nightly": true,
   "backup.hour": 3,
   "backup.keep": 7,

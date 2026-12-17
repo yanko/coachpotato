@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Inbox } from "lucide-react";
 import { DataTable } from "@/components/data-table";
+import { HydroOneDownload } from "@/components/hydro-one-download";
 import { ImportPanel } from "@/components/import-panel";
 import { PageHeader } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
@@ -21,8 +22,9 @@ export function ImportsPage() {
           <CardHeader>
             <CardTitle>Upload</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
             <ImportPanel />
+            <HydroOneDownload />
           </CardContent>
         </Card>
       ) : null}

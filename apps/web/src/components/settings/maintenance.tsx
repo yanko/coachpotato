@@ -19,6 +19,7 @@ import { api, type BackupInfo, setCsrf } from "@/lib/api";
 import { fmtWhen } from "@/lib/format";
 import { invalidateData, q, queryClient } from "@/lib/queries";
 import { useSetting } from "@/lib/settings";
+import { CleanSlateCards } from "./clean-slate";
 import { field, hint, SettingCard } from "./common";
 
 const REASON: Record<BackupInfo["reason"], string> = {
@@ -28,6 +29,8 @@ const REASON: Record<BackupInfo["reason"], string> = {
   pre_reset: "Before factory reset",
   pre_rebuild: "Before rebuild",
   pre_migrate: "Before an upgrade",
+  pre_clear_data: "Before clearing data",
+  pre_reset_all: "Before reset everything",
   cli: "Command line",
 };
 
@@ -454,7 +457,10 @@ export function MaintenanceSettings() {
         </div>
       </SettingCard>
 
-      <SettingCard title="Repair" description="Rarely needed. Both take a safety backup first.">
+      <SettingCard
+        title="Repair and start over"
+        description="Rarely needed. Each takes a safety backup first."
+      >
         <div className="grid gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -467,10 +473,13 @@ export function MaintenanceSettings() {
               <Wrench /> Rebuild…
             </Button>
           </div>
+          <CleanSlateCards instanceName={info.instanceName} />
           <Alert variant="destructive">
             <AlertTitle>Factory reset</AlertTitle>
             <AlertDescription>
-              <span>Erases everything and returns to the setup wizard.</span>
+              <span>
+                Erases everything, users and the audit log too, and returns to the setup wizard.
+              </span>
               <Button
                 className="mt-2 w-fit"
                 variant="destructive"

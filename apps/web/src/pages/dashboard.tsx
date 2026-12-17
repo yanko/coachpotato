@@ -1,7 +1,7 @@
 import { meterDataStale, recentChange } from "@coachpotato/core/compare";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, CalendarClock, X } from "lucide-react";
+import { ArrowRight, CalendarClock, Clock, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ActualBills } from "@/components/bills";
 import { ChartCard } from "@/components/charts/ChartCard";
@@ -9,9 +9,11 @@ import { DailyChart, PLAN_NAMES, SwatchHatch, SwatchInline } from "@/components/
 import { useChartTheme } from "@/components/charts/EChart";
 import { ChartSkeleton, LoadError, NoData } from "@/components/empty";
 import { HealthSummary } from "@/components/health-summary";
+import { HydroOneDownloadButton } from "@/components/hydro-one-download";
 import { InfoTip } from "@/components/info-tip";
 import { DeltaBadge, Kpi, KpiSkeleton } from "@/components/kpi";
 import { PageHeader } from "@/components/layout";
+import { ProvenanceBadge } from "@/components/provenance";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -52,6 +54,7 @@ export function DashboardPage() {
   const ov = o.data.overview;
   const l12 = ov.last12;
   const costs = o.data.costs;
+  const account = o.data.accountCosts;
   const lowCoverage = (l12?.coverage ?? 0) < 0.9;
   const days = d.data?.days ?? [];
   const cheapest = costs?.cheapest;
@@ -71,6 +74,7 @@ export function DashboardPage() {
         }
       />
       <StaleMeterBanner lastHourUtc={o.data.dataThrough?.meter?.startUtc} />
+      <ClockProposal />
       <DataThrough through={o.data.dataThrough} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
@@ -148,12 +152,13 @@ export function DashboardPage() {
           <CardContent className="space-y-3">
             {costs && cheapest ? (
               <>
-                <p className="text-2xl font-semibold">{PLAN_NAMES[cheapest]}</p>
-                {costs.source === "account" ? (
-                  <p className="text-sm font-medium" data-testid="dashboard-plan-scope">
-                    for the whole Hydro One account
-                  </p>
-                ) : null}
+                <p className="flex flex-wrap items-center gap-2 text-2xl font-semibold">
+                  {PLAN_NAMES[cheapest]}
+                  <ProvenanceBadge
+                    kind="estimated"
+                    why="Clamp kWh × the published prices of each plan"
+                  />
+                </p>
                 <p className="text-muted-foreground text-sm">
                   {costs.complete.months} complete months · {fmtNum2(costs.complete.kwh)} kWh
                 </p>
@@ -169,6 +174,20 @@ export function DashboardPage() {
                   {fmtMonthList(completeMonths)} · energy only · prices{" "}
                   {costs.pricesAsOf ?? "of the time"}
                 </p>
+                {account?.cheapest ? (
+                  <p className="border-t pt-2 text-sm" data-testid="dashboard-plan-account">
+                    <span className="inline-flex items-center gap-1 font-medium">
+                      Whole account <InfoTip term="accountPlans" />
+                    </span>
+                    : {PLAN_NAMES[account.cheapest]} ·{" "}
+                    <span className="tabular-nums">
+                      {fmtCents(account.complete[account.cheapest])}
+                    </span>{" "}
+                    <span className="text-muted-foreground">
+                      over {account.complete.months} complete months
+                    </span>
+                  </p>
+                ) : null}
               </>
             ) : (
               <p className="text-muted-foreground text-sm">No plan picked yet.</p>
@@ -245,6 +264,9 @@ function StaleMeterBanner({ lastHourUtc }: { lastHourUtc: string | undefined }) 
             How to download
           </Link>
         </p>
+        <div className="mt-2">
+          <HydroOneDownloadButton />
+        </div>
       </AlertDescription>
       <Button
         variant="ghost"
@@ -255,6 +277,30 @@ function StaleMeterBanner({ lastHourUtc }: { lastHourUtc: string | undefined }) 
       >
         <X />
       </Button>
+    </Alert>
+  );
+}
+
+/**
+ * EFC-8: the clock never changes by itself. When the meter suggests another clock, say so here
+ * and link to the evidence on Data Health, where applying it is one audited click.
+ */
+function ClockProposal() {
+  const m = useQuery(q.meterCheck());
+  const s = m.data?.suggestion;
+  if (!s) return null;
+  return (
+    <Alert className="mb-4" data-testid="clock-proposal">
+      <Clock />
+      <AlertDescription className="text-foreground flex flex-wrap items-center gap-x-2">
+        <span>
+          The clamp's clock looks like <b>{s.label}</b> against the meter (r {s.r?.toFixed(3)}).
+          Nothing changes until you apply it.
+        </span>
+        <Link to="/health" className="underline underline-offset-4">
+          Review the clock check
+        </Link>
+      </AlertDescription>
     </Alert>
   );
 }

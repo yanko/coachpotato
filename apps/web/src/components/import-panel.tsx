@@ -16,7 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { api, type ImportResult } from "@/lib/api";
+import { api, type ImportResult, type MovedFigure } from "@/lib/api";
 import { fmtInt } from "@/lib/format";
 import { invalidateData } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -250,8 +250,9 @@ export function ImportPanel({ onCommitted }: { onCommitted?: (results: ImportRes
                       )}
                       aria-hidden
                     />
-                    <span>
-                      <b>{r.filename}:</b> {r.summary}
+                    <span className="min-w-0">
+                      <b>{r.filename}:</b> {r.summary?.split(" Moved: ")[0]}
+                      {r.moved?.length ? <MovedList moved={r.moved} /> : null}
                     </span>
                   </li>
                 ))}
@@ -275,6 +276,37 @@ export function ImportPanel({ onCommitted }: { onCommitted?: (results: ImportRes
               </p>
             ))}
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * EFC-9: the months this import changed, from what to what and why. A collapsed list past six,
+ * so a first Green Button import (which can move every month) stays readable.
+ */
+function MovedList({ moved }: { moved: MovedFigure[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? moved : moved.slice(0, 6);
+  return (
+    <div className="mt-1" data-testid="import-moved">
+      <p className="text-muted-foreground text-xs">
+        {moved.length} {moved.length === 1 ? "figure" : "figures"} moved:
+      </p>
+      <ul className="mt-1 space-y-0.5 text-xs tabular-nums">
+        {shown.map((m) => (
+          <li key={`${m.month}-${m.figure}`}>{m.text}</li>
+        ))}
+      </ul>
+      {moved.length > 6 ? (
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto p-0 text-xs"
+          onClick={() => setAll(!all)}
+        >
+          {all ? "Show fewer" : `Show all ${moved.length}`}
+        </Button>
       ) : null}
     </div>
   );

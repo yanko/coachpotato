@@ -90,14 +90,15 @@ describe("meter analytics and clock check", () => {
   });
 });
 
-describe("plan advice on a shared meter", () => {
-  it("compares plans on the meter for a sub-unit clamp, on the clamp otherwise", async () => {
+describe("plan advice on a shared meter (EFC-10)", () => {
+  it("always compares plans on the clamp; adds the whole account when the meter is there", async () => {
     const { app } = await makeApp();
     const s = await setupAdmin(app);
     const get = async (url: string) => (await app.inject({ url, headers: s.headers })).json();
     await upload(app, s, [{ name: "HH.CSV", bytes: fixture("HH.CSV") }]);
-    const clampOnly = (await get("/api/analytics/overview")).costs;
-    expect(clampOnly.source).toBe("sensor");
+    const clampOnly = await get("/api/analytics/overview");
+    expect(clampOnly.costs.source).toBe("sensor");
+    expect(clampOnly.accountCosts).toBeNull();
 
     await upload(app, s, [
       { name: "gb.xml", bytes: readFileSync(join(SYNTHETIC, "espi-hourly.synthetic.xml")) },
@@ -106,11 +107,13 @@ describe("plan advice on a shared meter", () => {
     const clamp = sensors.find((x: { kind: string }) => x.kind === "ct");
     const meter = sensors.find((x: { kind: string }) => x.kind === "meter");
     const o = await get("/api/analytics/overview");
-    expect(o.sensor.id).toBe(clamp.id); // the dashboard still shows the clamp's usage
-    expect(o.costs).toMatchObject({ source: "account", sensorId: meter.id });
+    // Importing the meter doesn't change the card's subject or its numbers.
+    expect(o.costs).toMatchObject({ source: "sensor", sensorId: clamp.id });
+    expect(o.costs.complete).toEqual(clampOnly.costs.complete);
+    expect(o.accountCosts).toMatchObject({ sensorId: meter.id });
     const onMeter = (await get(`/api/analytics/costs?sensor=${meter.id}`)).comparison;
-    expect(o.costs.complete).toEqual(onMeter.complete);
-    expect(o.costs.cheapest).toBe(onMeter.cheapest);
+    expect(o.accountCosts.complete).toEqual(onMeter.complete);
+    expect(o.accountCosts.cheapest).toBe(onMeter.cheapest);
 
     await app.inject({
       method: "PATCH",
@@ -118,40 +121,43 @@ describe("plan advice on a shared meter", () => {
       headers: s.headers,
       payload: { settings: { role: "whole_home" } },
     });
-    expect((await get("/api/analytics/overview")).costs).toMatchObject({
-      source: "sensor",
-      sensorId: clamp.id,
-      complete: clampOnly.complete,
-    });
+    const whole = await get("/api/analytics/overview");
+    expect(whole.costs).toMatchObject({ source: "sensor", complete: clampOnly.costs.complete });
+    expect(whole.accountCosts).toBeNull();
   });
 });
 
-describe("coach-house statement on a shared meter", () => {
-  it("reports the statement, follows the fixed-charge setting, needs a sub-unit clamp", async () => {
+describe("coach-house statement, Efergy-first (EFC-6)", () => {
+  it("costs the clamp alone as Estimated, follows the settings, needs a sub-unit clamp", async () => {
     const { app } = await makeApp();
     const s = await setupAdmin(app);
-    expect((await app.inject({ url: "/api/coach", headers: s.headers })).json()).toMatchObject({
-      available: false,
-    });
+    const get = async (url: string) => (await app.inject({ url, headers: s.headers })).json();
+    expect(await get("/api/coach")).toMatchObject({ available: false });
     await upload(app, s, [{ name: "HH.CSV", bytes: fixture("HH.CSV") }]);
-    expect((await app.inject({ url: "/api/coach", headers: s.headers })).json().reason).toMatch(
-      /Green Button/,
-    );
-    await upload(app, s, [
-      { name: "gb.xml", bytes: readFileSync(join(SYNTHETIC, "espi-hourly.synthetic.xml")) },
-    ]);
 
-    const r = (await app.inject({ url: "/api/coach?by=bill", headers: s.headers })).json();
+    // Efergy only: every month has a cost, all Estimated, from the published R1 table.
+    const r = await get("/api/coach");
     expect(r).toMatchObject({
       available: true,
+      meter: null,
+      mainHouse: null,
       estimate: false,
       fixedCharge: { mode: "not_included" },
-      ratesSource: "bills",
+      rateMethod: "table",
+      rateClass: "R1",
+      plan: "tou",
     });
-    expect(r.overlap.hours).toBe(5);
-    expect(r.statement.rows.map((x: { key: string }) => x.key)).toEqual(["2026-01-07"]);
-    expect(r.statement.rows[0].fixedChargeCad).toBeNull();
-    expect(r.mainHouse.monthly[0]).toMatchObject({ month: "2026-01" });
+    expect(r.statement.rows.length).toBeGreaterThan(10);
+    for (const row of r.statement.rows) {
+      expect(row.costProvenance).toBe("estimated");
+      expect(row.usageAllInCad).toBeGreaterThan(0);
+      expect(row.deliveryCad).toBeGreaterThan(0);
+      expect(row.methods).toEqual(["Table R1 from 2026-01-01"]);
+    }
+    // The seeded table starts 2026-01-01; the clamp starts in December 2025.
+    expect(r.warnings).toEqual([
+      "Delivery rates (R1) before 2026-01-01 not set — check hydroone.com/rates and the OEB",
+    ]);
 
     await app.inject({
       method: "PUT",
@@ -167,14 +173,13 @@ describe("coach-house statement on a shared meter", () => {
         value: { deliveryFixedPerDay: 1, deliveryCentsPerKwh: 3, regulatoryCentsPerKwh: 0.5 },
       },
     });
-    const half = (
-      await app.inject({ url: "/api/coach?from=2026-01-15&to=2026-01-16", headers: s.headers })
-    ).json();
-    expect(half.ratesSource).toBe("settings");
+    const half = await get("/api/coach?from=2026-01-15&to=2026-01-16");
+    expect(half.rateMethod).toBe("settings");
     expect(half.statement.rows[0]).toMatchObject({ key: "2026-01", days: 2 });
+    expect(half.statement.rows[0].methods).toEqual(["Rates from Settings"]);
     expect(half.statement.rows[0].fixedChargeCad).toBeGreaterThan(0);
 
-    // The Excel export gains a Coach-house sheet with the same columns.
+    // The Excel export has the Coach-house sheet without a meter.
     const x = await app.inject({
       url: "/api/export/xlsx?from=2026-01-15 00:00&to=2026-01-16 23:00",
       headers: s.headers,
@@ -183,20 +188,22 @@ describe("coach-house statement on a shared meter", () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(new Uint8Array(x.rawPayload).buffer as ArrayBuffer);
     const sheet = wb.getWorksheet("Coach-house");
-    expect(sheet?.getRow(1).getCell(9).value).toBe("Off-peak kWh");
-    expect(sheet?.getRow(3).getCell(1).value).toBe("Total");
+    if (!sheet) throw new Error("no Coach-house sheet");
+    const header = (sheet.getRow(1).values as unknown[]).filter(Boolean);
+    expect(header).toEqual(expect.arrayContaining(["kWh", "Cost", "Rates", "Off-peak kWh"]));
+    expect(sheet.getRow(2).getCell(header.indexOf("Cost") + 1).value).toBe("Estimated");
+    expect(sheet.getRow(3).getCell(1).value).toBe("Total");
 
-    const sensors = (await app.inject({ url: "/api/sensors", headers: s.headers })).json().sensors;
-    const clamp = sensors.find((x: { kind: string }) => x.kind === "ct");
+    const clamp = (await get("/api/sensors")).sensors.find(
+      (x: { kind: string }) => x.kind === "ct",
+    );
     await app.inject({
       method: "PATCH",
       url: `/api/sensors/${clamp.id}`,
       headers: s.headers,
       payload: { settings: { role: "whole_home" } },
     });
-    expect((await app.inject({ url: "/api/coach", headers: s.headers })).json().reason).toMatch(
-      /whole home/,
-    );
+    expect((await get("/api/coach")).reason).toMatch(/whole home/);
   });
 });
 
@@ -207,9 +214,14 @@ describe("coach-house statement on a shared meter", () => {
 interface StatementRow {
   key: string;
   to: string;
-  coachKwh: number;
+  kwh: number;
   usageAllInCad: number;
-  estimated: boolean;
+  estimateUsageAllInCad: number;
+  billedMinusEstimateCad: number | null;
+  kwhProvenance: string;
+  costProvenance: string;
+  kwhBySource: { measured: number; meter: number; pattern: number };
+  methods: string[];
 }
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
@@ -288,42 +300,60 @@ describe("synthetic shared meter: clock check, bills and coach-house statement",
     expect(plain.derivedRates.deliveryMaxErrorCad).toBeLessThan(1);
     expect(plain.derivedRates.regulatoryCentsPerKwh).toBeCloseTo(0.61, 4);
 
-    // With gap estimation: 230 missing hours get 345.28 kWh (the model's true load is 341.53).
-    const est = (await get("/api/coach?estimate=true")).statement;
-    const t = est.total;
-    expect(t.coachKwh).toBeCloseTo(4510.48, 2);
-    expect(t.estimatedKwh).toBeCloseTo(345.28, 2);
-    expect(t.usageAllInCad).toBeCloseTo(656.49, 2);
-    expect(t.estimated).toBe(false);
-    const split = Object.fromEntries(
-      (["off", "mid", "on"] as const).map((k) => [
-        k,
-        [round2(t.byPeriod[k].kwh), round2(t.byPeriod[k].allInCad)],
-      ]),
-    );
-    expect(split).toEqual({ off: [3103.52, 377.66], mid: [597.35, 104.23], on: [809.61, 174.6] });
-    expect(
-      est.rows.map((x: StatementRow) => [
-        x.key,
-        round2(x.coachKwh),
-        round2(x.usageAllInCad),
-        x.estimated,
-      ]),
-    ).toEqual([
-      ["2026-01", 1357.72, 197.38, false],
-      ["2026-02", 1237.02, 180.21, false],
-      ["2026-03", 1090.52, 159.67, true],
-      ["2026-04", 825.22, 119.24, false],
-    ]);
+    // Gap estimation: the meter method fills the 230 hours under the meter with 345.28 kWh (the
+    // model's true load is 341.53); hours outside it fall back to the weekly pattern.
     const byBill = (await get("/api/coach?by=bill&estimate=true")).statement;
     expect(
-      byBill.rows.map((x: StatementRow) => [x.key, x.to, round2(x.coachKwh), x.estimated]),
+      byBill.rows.map((x: StatementRow) => [
+        x.key,
+        x.to,
+        round2(x.kwh),
+        round2(x.kwhBySource.meter),
+        x.kwhProvenance,
+        x.costProvenance,
+        round2(x.usageAllInCad),
+      ]),
     ).toEqual([
-      ["2026-01-01", "2026-01-31", 1357.72, false],
-      ["2026-02-01", "2026-03-01", 1277.35, false],
-      ["2026-03-02", "2026-03-31", 1050.19, true],
-      ["2026-04-01", "2026-04-30", 825.22, false],
+      ["2026-01-01", "2026-01-31", 1357.72, 0, "measured", "billed", 197.35],
+      ["2026-02-01", "2026-03-01", 1277.35, 0, "measured", "billed", 184.74],
+      ["2026-03-02", "2026-03-31", 1050.19, 293.52, "estimated", "billed", 155.2],
+      ["2026-04-01", "2026-04-30", 825.22, 51.76, "measured", "billed", 119.14],
     ]);
-    expect(byBill.total.usageAllInCad).toBeCloseTo(t.usageAllInCad, 6);
+    const bt = byBill.total;
+    expect(bt.kwh).toBeCloseTo(4510.48, 2);
+    expect(bt.kwhBySource.meter).toBeCloseTo(345.28, 2);
+    expect(bt.usageAllInCad).toBeCloseTo(656.42, 2);
+    const split = Object.fromEntries(
+      (["off", "mid", "on"] as const).map((k) => [k, round2(bt.byPeriod[k].kwh)]),
+    );
+    expect(split).toEqual({ off: 3103.52, mid: 597.35, on: 809.61 });
+
+    // Golden (SPEC §7): on billed periods the estimate (RPP price of the day × line loss plus
+    // rates fitted to the four bills) lands within $0.50 a period and $0.10 overall of the bill.
+    for (const x of byBill.rows as StatementRow[]) {
+      expect(x.billedMinusEstimateCad).not.toBeNull();
+      expect(Math.abs(x.billedMinusEstimateCad as number)).toBeLessThan(0.5);
+    }
+    expect(Math.abs(bt.billedMinusEstimateCad)).toBeLessThan(0.1);
+
+    // By month the statement runs the clamp's whole range: billed where the bills reach,
+    // estimated (fit to the bills) elsewhere, pattern-filled where the meter isn't there.
+    const est = (await get("/api/coach?estimate=true")).statement;
+    const months = est.rows.map((x: StatementRow) => [
+      x.key,
+      x.costProvenance,
+      x.methods.join("|"),
+    ]);
+    expect(months.slice(0, 6)).toEqual([
+      ["2025-12", "estimated", "Fit to 4 bills"],
+      ["2026-01", "billed", "Bill 2026-01-01"],
+      ["2026-02", "billed", "Bill 2026-02-01"],
+      ["2026-03", "billed", "Bill 2026-02-01|Bill 2026-03-02"],
+      ["2026-04", "billed", "Bill 2026-04-01"],
+      ["2026-05", "estimated", "Fit to 4 bills"],
+    ]);
+    expect(est.total.kwhBySource.meter).toBeCloseTo(345.28, 2);
+    expect(est.total.kwhBySource.pattern).toBeGreaterThan(0);
+    expect(est.total.usageAllInCad).toBeGreaterThan(bt.usageAllInCad);
   });
 });

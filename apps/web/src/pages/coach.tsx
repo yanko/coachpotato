@@ -1,9 +1,10 @@
 /**
- * Coach house on a shared meter (SPEC §4.5): the clamp's sub-unit priced at the utility's own
- * hourly price plus volumetric delivery and regulatory, minus OER, plus HST, per calendar month
- * or per bill period; and the main house = meter − coach house.
+ * Coach house (SPEC §4.5, §4.14): the clamp's sub-unit costed per calendar month or bill
+ * period. Works with the Efergy data alone (Estimated, from published prices and rates); where
+ * a Hydro One bill covers the hours it's Billed. With the meter: main house = meter − coach.
  */
 import { useQuery } from "@tanstack/react-query";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ChartCard } from "@/components/charts/ChartCard";
 import { SwatchInline } from "@/components/charts/charts";
@@ -12,8 +13,9 @@ import { LoadError, PageSkeleton } from "@/components/empty";
 import { InfoTip } from "@/components/info-tip";
 import { Kpi } from "@/components/kpi";
 import { PageHeader } from "@/components/layout";
+import { ProvenanceBadge } from "@/components/provenance";
 import { SettingCard } from "@/components/settings/common";
-import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -41,6 +43,27 @@ const rowLabel = (r: StatementRow, by: "month" | "bill") =>
 
 const cents = (cad: number, kwh: number) => (kwh ? `${fmtNum2((cad / kwh) * 100)} ¢` : "—");
 
+const estKwh = (r: StatementRow) => r.kwhBySource.meter + r.kwhBySource.pattern;
+const isEstimated = (r: StatementRow) => r.costProvenance !== "billed";
+const costWhy = (r: StatementRow) =>
+  r.costProvenance === "billed"
+    ? "Every hour is covered by a Hydro One bill"
+    : r.billedShare > 0
+      ? `${fmtPct(r.billedShare)} of the kWh billed, the rest estimated`
+      : "Published prices and rates";
+const signedCad = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : "±"}${fmtCad(Math.abs(x))}`;
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "Bill 2026-01-01" → "Bill from Jan 1, 2026"; other method names as they are. */
+const methodLabel = (m: string) => {
+  const d = /^Bill (\d{4})-(\d{2})-(\d{2})$/.exec(m);
+  return d ? `Bill from ${MON[Number(d[2]) - 1]} ${Number(d[3])}, ${d[1]}` : m;
+};
+const METHOD_TEXT = {
+  settings: "your rates from Settings",
+  fit: "rates fitted to your bills",
+  table: "the published Hydro One table",
+} as const;
+
 export function CoachPage() {
   const [by, setBy] = useState<"month" | "bill">("month");
   const r = useQuery(q.coach(by));
@@ -58,19 +81,24 @@ export function CoachPage() {
             className="text-muted-foreground py-8 text-sm"
             data-testid="coach-unavailable"
           >
-            {d.reason} The coach-house statement needs the clamp (a sub-unit) and the utility meter
-            it shares with the main house.
+            {d.reason} The coach-house statement needs an Efergy clamp set up as a sub-unit; the
+            Hydro One meter and bills are optional.
           </CardContent>
         </Card>
       </>
     );
   const st = d.statement;
-  const t = st?.total;
+  const t = st.total;
+  const anyBilled = st.rows.some((r) => r.billedShare > 0);
   return (
     <>
       <PageHeader
         title="Coach house"
-        description={`${d.clamp.name}: coach house · ${d.meter.name}: main house + coach house`}
+        description={
+          d.meter
+            ? `${d.clamp.name}: coach house · ${d.meter.name}: main house + coach house`
+            : `${d.clamp.name}: coach house · costed from published prices and rates`
+        }
       >
         <div className="flex flex-wrap items-end gap-2">
           <Segmented
@@ -79,7 +107,7 @@ export function CoachPage() {
             onChange={setBy}
             options={[
               { value: "month", label: "Calendar month" },
-              { value: "bill", label: "Bill period" },
+              ...(d.billsAvailable ? [{ value: "bill" as const, label: "Bill period" }] : []),
             ]}
           />
           {canEdit ? (
@@ -96,50 +124,88 @@ export function CoachPage() {
         </div>
       </PageHeader>
 
-      {t ? (
+      {d.warnings.length ? (
+        <Alert variant="warning" className="mb-4" data-testid="coach-warnings">
+          <TriangleAlert />
+          <AlertDescription className="text-foreground">
+            {d.warnings.map((w) => (
+              <p key={w}>{w}</p>
+            ))}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {st.rows.length ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="coach-kpis">
           <Kpi
             label="Coach house, usage all-in"
             term="coachUsageAllIn"
             value={fmtCad(t.usageAllInCad)}
             sub={`${fmtDate(t.from)} – ${fmtDate(t.to)} · fixed charge ${d.fixedCharge.mode === "not_included" || d.fixedCharge.mode === "none" ? "not in it" : "included"}`}
-            flag={
-              t.estimated
-                ? {
-                    text: "Estimated",
-                    why: "Clamp measured under 90 % of the meter's hours.",
-                  }
-                : undefined
-            }
+            badge={<ProvenanceBadge kind={t.costProvenance} why={costWhy(t)} />}
           />
           <Kpi
             label="Coach-house use"
             term="coachUse"
-            value={`${fmtNum2(t.coachKwh)} kWh`}
+            value={`${fmtNum2(t.kwh)} kWh`}
             sub={
-              t.estimatedKwh
-                ? `${fmtNum2(t.estimatedKwh)} kWh estimated`
+              estKwh(t)
+                ? `${fmtNum2(estKwh(t))} kWh estimated`
                 : `${fmtPct(t.coverage)} of hours measured`
             }
+            badge={<ProvenanceBadge kind={t.kwhProvenance} />}
           />
+          {anyBilled ? (
+            <Kpi
+              label="Billed − estimate"
+              term="estimateVsBilled"
+              value={signedCad(t.billedMinusEstimateCad ?? 0)}
+              sub={`on the billed periods · ${fmtPct(t.billedShare)} of kWh billed`}
+            />
+          ) : (
+            <Kpi
+              label="Rates for estimates"
+              term="statementRates"
+              value={
+                d.rateMethod === "table"
+                  ? `Table ${d.rateClass}`
+                  : d.rateMethod === "fit"
+                    ? "Fit to bills"
+                    : "Settings"
+              }
+              sub={METHOD_TEXT[d.rateMethod]}
+            />
+          )}
           <Kpi
             label="Share of the meter's kWh"
             term="meterKwhShare"
-            value={fmtPct(t.kwhShare)}
-            sub={`of ${fmtNum2(t.knownMeterKwh)} kWh (meter)`}
-          />
-          <Kpi
-            label="Share of the energy cost"
-            term="energyCostShare"
-            value={fmtPct(t.energyCostShare)}
-            sub={`${cents(t.usageAllInCad, t.coachKwh)}/kWh all-in`}
+            value={t.kwhShare === null ? "—" : fmtPct(t.kwhShare)}
+            sub={
+              d.meter
+                ? `${cents(t.usageAllInCad, t.kwh)}/kWh all-in`
+                : "Needs the Hydro One meter data"
+            }
+            footer={
+              t.energyCostShare === null ? undefined : (
+                <span className="flex items-center gap-1">
+                  Energy cost share {fmtPct(t.energyCostShare)}
+                  <InfoTip term="energyCostShare" />
+                </span>
+              )
+            }
           />
         </div>
-      ) : null}
+      ) : (
+        <Card>
+          <CardContent className="text-muted-foreground py-8 text-sm">
+            No clamp hours in this range.
+          </CardContent>
+        </Card>
+      )}
 
-      {st ? <Statement rows={st.rows} total={st.total} by={by} report={d} /> : null}
-      {st ? <PeriodChart rows={st.rows} by={by} /> : null}
-      <MainHouse report={d} />
+      {st.rows.length ? <Statement rows={st.rows} total={st.total} by={by} report={d} /> : null}
+      {st.rows.length ? <PeriodChart rows={st.rows} by={by} /> : null}
+      {d.mainHouse ? <MainHouse report={d} monthly={d.mainHouse.monthly} /> : null}
       {canEdit ? <CoachSettings report={d} /> : null}
     </>
   );
@@ -157,25 +223,36 @@ function Statement({
   report: Extract<CoachReport, { available: true }>;
 }) {
   const showFixed = report.fixedCharge.mode !== "none";
+  const showDiff = rows.some((r) => r.billedMinusEstimateCad !== null);
   return (
     <Card className="mt-4">
       <CardHeader>
-        <CardTitle className="text-base">Statement</CardTitle>
+        <CardTitle className="flex items-center gap-1 text-base">
+          Statement <InfoTip term="provenance" />
+        </CardTitle>
         <CardDescription>
-          {by === "month" ? "Per calendar month" : "Per Hydro One bill period"}
+          {by === "month" ? "Per calendar month" : "Per Hydro One bill period"} · estimated rows use{" "}
+          {METHOD_TEXT[report.rateMethod]}
         </CardDescription>
       </CardHeader>
       <CardContent className="overflow-x-auto">
         {/* Fits a 1360 px window with the sidebar open: each period's $ and % sit under its
-            kWh, and headers may wrap. Narrower screens still scroll inside the card. */}
+            kWh, the rates under the period, and headers may wrap. Narrower screens scroll. */}
         <table
           className="w-full min-w-[52rem] text-sm tabular-nums [&_td]:px-2 [&_td:not(:first-child)]:whitespace-nowrap [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th]:px-2 [&_th]:align-bottom [&_th:first-child]:pl-0 [&_th:last-child]:pr-0"
           aria-label="Coach-house statement"
         >
           <thead>
             <tr className="text-muted-foreground text-left text-xs">
-              <th className="py-2 font-normal">{by === "month" ? "Month" : "Bill period"}</th>
-              <th className="py-2 text-right font-normal">kWh</th>
+              <th className="py-2 font-normal">
+                {by === "month" ? "Month" : "Bill period"}
+                <span className="block">
+                  rates <InfoTip term="statementRates" />
+                </span>
+              </th>
+              <th className="py-2 text-right font-normal">
+                kWh <InfoTip term="kwhBySource" />
+              </th>
               {PERIODS.map(([k, n]) => (
                 <th key={k} className="py-2 text-right font-normal">
                   {n}
@@ -197,6 +274,11 @@ function Statement({
               <th className="py-2 text-right font-normal">
                 Usage all-in <InfoTip term="coachUsageAllIn" />
               </th>
+              {showDiff ? (
+                <th className="py-2 text-right font-normal">
+                  Billed − estimate <InfoTip term="estimateVsBilled" />
+                </th>
+              ) : null}
               {showFixed ? (
                 <th className="py-2 text-right font-normal">
                   Fixed charge <InfoTip term="statementFixedCharge" />
@@ -208,26 +290,41 @@ function Statement({
             {[...rows, total].map((r) => (
               <tr
                 key={r.key}
+                data-testid="statement-row"
                 className={r.key === "total" ? "border-t-2 font-semibold" : "border-t"}
               >
                 <td className="py-1.5 align-top">
-                  {rowLabel(r, by)}{" "}
-                  {r.estimated ? (
-                    <Badge
-                      variant="outline"
-                      title={`Clamp measured ${fmtPct(r.coverage)} of the hours`}
+                  <span className="flex flex-wrap items-center gap-1">
+                    {rowLabel(r, by)}
+                    <ProvenanceBadge kind={r.costProvenance} why={costWhy(r)} />
+                  </span>
+                  {r.key === "total" ? null : (
+                    <span className="text-muted-foreground flex flex-wrap gap-x-2 text-xs font-normal">
+                      {r.methods.map((m) => (
+                        <span key={m} className="whitespace-nowrap">
+                          {methodLabel(m)}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </td>
+                <td className="py-1.5 text-right">
+                  {fmtNum2(r.kwh)}
+                  {estKwh(r) ? (
+                    <span
+                      className="text-muted-foreground block text-xs font-normal"
+                      title={`Estimated (meter) ${fmtNum2(r.kwhBySource.meter)} kWh · estimated (pattern) ${fmtNum2(r.kwhBySource.pattern)} kWh`}
                     >
-                      estimated
-                    </Badge>
+                      {fmtNum2(estKwh(r))} est.
+                    </span>
                   ) : null}
                 </td>
-                <td className="py-1.5 text-right">{fmtNum2(r.coachKwh)}</td>
                 {PERIODS.map(([k]) => (
                   <td key={k} className="py-1.5 text-right">
                     {fmtNum2(r.byPeriod[k].kwh)}
-                    <span className="text-muted-foreground block text-xs">
+                    <span className="text-muted-foreground block text-xs font-normal">
                       {fmtCad(r.byPeriod[k].allInCad)} ·{" "}
-                      {r.coachKwh ? fmtPct(r.byPeriod[k].kwh / r.coachKwh) : "—"}
+                      {r.kwh ? fmtPct(r.byPeriod[k].kwh / r.kwh) : "—"}
                     </span>
                   </td>
                 ))}
@@ -236,12 +333,23 @@ function Statement({
                 <td className="py-1.5 text-right">{fmtCad(r.oerCad)}</td>
                 <td className="py-1.5 text-right">{fmtCad(r.hstCad)}</td>
                 <td className="py-1.5 text-right">{fmtCad(r.usageAllInCad)}</td>
+                {showDiff ? (
+                  <td className="py-1.5 text-right">
+                    {r.billedMinusEstimateCad === null ? (
+                      <span className="text-muted-foreground">—</span>
+                    ) : (
+                      signedCad(r.billedMinusEstimateCad)
+                    )}
+                  </td>
+                ) : null}
                 {showFixed ? (
                   <td className="py-1.5 text-right">
                     {r.fixedChargeCad === null ? (
                       <>
                         {fmtCad(r.fixedChargeAccountCad)}
-                        <span className="text-muted-foreground block text-xs">not split</span>
+                        <span className="text-muted-foreground block text-xs font-normal">
+                          not split
+                        </span>
                       </>
                     ) : (
                       fmtCad(r.fixedChargeCad)
@@ -253,10 +361,10 @@ function Statement({
           </tbody>
         </table>
         <p className="text-muted-foreground mt-3 text-xs">
-          Rates:{" "}
           {report.rates
-            ? `delivery ${fmtNum2(report.rates.deliveryCentsPerKwh)} ¢/kWh + ${fmtCad(report.rates.deliveryFixedPerDay)}/day, regulatory ${fmtNum2(report.rates.regulatoryCentsPerKwh)} ¢/kWh (${report.ratesSource === "settings" ? "Settings" : "from the bills"})`
-            : "none yet"}
+            ? `Estimated rows: delivery ${fmtNum2(report.rates.deliveryCentsPerKwh)} ¢/kWh + ${fmtCad(report.rates.deliveryFixedPerDay)}/day, regulatory ${fmtNum2(report.rates.regulatoryCentsPerKwh)} ¢/kWh (${METHOD_TEXT[report.rateMethod]}).`
+            : `Estimated rows: the published ${report.rateClass} delivery rates for each date, plus line losses (Settings → Delivery rates).`}{" "}
+          Billed rows: the meter's hourly prices and each bill's own delivery and regulatory rates.
         </p>
       </CardContent>
     </Card>
@@ -281,12 +389,12 @@ function PeriodChart({ rows, by }: { rows: StatementRow[]; by: "month" | "bill" 
             ([k, n]) =>
               `${n}: ${fmtNum2(r.byPeriod[k].kwh)} kWh · ${fmtCad(r.byPeriod[k].allInCad)}`,
           ).join("<br/>");
-          return `<b>${rowLabel(r, by)}</b>${r.estimated ? " (estimated)" : ""}<br/>${lines}<br/><b>Usage all-in ${fmtCad(r.usageAllInCad)}</b>`;
+          return `<b>${rowLabel(r, by)}</b> (${r.costProvenance})<br/>${lines}<br/><b>Usage all-in ${fmtCad(r.usageAllInCad)}</b>`;
         },
       },
       xAxis: {
         type: "category",
-        data: rows.map((r) => `${rowLabel(r, by)}${r.estimated ? " *" : ""}`),
+        data: rows.map((r) => `${rowLabel(r, by)}${isEstimated(r) ? " *" : ""}`),
         ...b.axis,
         splitLine: { show: false },
       },
@@ -303,7 +411,7 @@ function PeriodChart({ rows, by }: { rows: StatementRow[]; by: "month" | "bill" 
         barMaxWidth: 40,
         data: rows.map((r) => ({
           value: Math.round(r.byPeriod[k].allInCad * 100) / 100,
-          itemStyle: { opacity: r.estimated ? 0.45 : 1 },
+          itemStyle: { opacity: isEstimated(r) ? 0.45 : 1 },
         })),
         itemStyle: { color: t.series[i], borderColor: t.surface, borderWidth: 1 },
       })),
@@ -315,7 +423,7 @@ function PeriodChart({ rows, by }: { rows: StatementRow[]; by: "month" | "bill" 
       title="Coach-house cost by period"
       term="coachCostByPeriod"
       unit={by === "month" ? "$ all-in per month" : "$ all-in per bill period"}
-      description="Lighter bars (*) = estimated"
+      description="Lighter bars (*) = estimated, solid = billed"
       rows={rows}
       csvName={`coachpotato-coach-${by}`}
       legend={PERIODS.map(([k, n], i) => (
@@ -326,8 +434,8 @@ function PeriodChart({ rows, by }: { rows: StatementRow[]; by: "month" | "bill" 
         {
           key: "kwh",
           label: "Coach kWh",
-          value: (r) => r.coachKwh,
-          format: (r) => fmtNum2(r.coachKwh),
+          value: (r) => r.kwh,
+          format: (r) => fmtNum2(r.kwh),
           numeric: true,
         },
         ...PERIODS.flatMap(([k, n]) => [
@@ -353,7 +461,8 @@ function PeriodChart({ rows, by }: { rows: StatementRow[]; by: "month" | "bill" 
           format: (r) => fmtCad(r.usageAllInCad),
           numeric: true,
         },
-        { key: "estimated", label: "Estimated", value: (r) => (r.estimated ? "yes" : "no") },
+        { key: "cost", label: "Cost", value: (r) => r.costProvenance },
+        { key: "rates", label: "Rates", value: (r) => r.methods.join("; ") },
       ]}
     >
       <EChart option={option} height={320} label="Coach-house cost by TOU period in dollars" />
@@ -361,9 +470,14 @@ function PeriodChart({ rows, by }: { rows: StatementRow[]; by: "month" | "bill" 
   );
 }
 
-function MainHouse({ report }: { report: Extract<CoachReport, { available: true }> }) {
+function MainHouse({
+  report,
+  monthly: months,
+}: {
+  report: Extract<CoachReport, { available: true }>;
+  monthly: NonNullable<Extract<CoachReport, { available: true }>["mainHouse"]>["monthly"];
+}) {
   const t = useChartTheme();
-  const months = report.mainHouse.monthly;
   const option = useMemo(() => {
     const b = baseOption(t);
     return {
@@ -396,7 +510,7 @@ function MainHouse({ report }: { report: Extract<CoachReport, { available: true 
       title="Main house vs coach house"
       term="mainVsCoach"
       unit="kWh per month"
-      description={`${report.mainHouse.negativeResidualHours} h clipped to 0`}
+      description={`${report.mainHouse?.negativeResidualHours ?? 0} h clipped to 0`}
       rows={months}
       csvName="coachpotato-main-house"
       legend={
@@ -517,9 +631,11 @@ function CoachSettings({ report }: { report: Extract<CoachReport, { available: t
       <SettingCard
         title="Delivery and regulatory rates"
         description={
-          dr
-            ? `Derived from ${dr.bills} bills · largest error ${fmtCad(dr.deliveryMaxErrorCad)} per bill`
-            : "Import the Green Button export, or enter them"
+          report.rateMethod === "settings"
+            ? "Your own rates, used for every estimated hour"
+            : dr
+              ? `Fitted to ${dr.bills} bills · largest error ${fmtCad(dr.deliveryMaxErrorCad)} per bill. Save to fix them.`
+              : `From the published ${report.rateClass} table until there are 3 bills to fit to. Enter rates here to override.`
         }
       >
         <form
@@ -558,7 +674,7 @@ function CoachSettings({ report }: { report: Extract<CoachReport, { available: t
             </Button>
             {report.ratesSource === "settings" ? (
               <Button type="button" size="sm" variant="outline" onClick={() => rates.reset()}>
-                Re-derive from the bills
+                {dr ? "Use the fit to the bills" : "Use the published table"}
               </Button>
             ) : null}
           </div>

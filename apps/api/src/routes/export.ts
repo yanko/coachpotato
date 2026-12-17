@@ -61,11 +61,10 @@ export const exportRoutes: FastifyPluginAsyncZod = async (app) => {
         appVersion: APP_VERSION,
       });
       const coach = coachReport(db, { from: from.slice(0, 10), to: to.slice(0, 10) });
-      if (coach.available && coach.statement) {
-        const r = coach.rates;
+      if (coach.available) {
         tables.coach = {
           ...coach.statement,
-          note: `Coach house = clamp (${coach.clamp.name}) on the shared meter (${coach.meter.name}). Energy at the utility's own hourly price; delivery ${r?.deliveryCentsPerKwh.toFixed(2)} ¢/kWh and regulatory ${r?.regulatoryCentsPerKwh.toFixed(2)} ¢/kWh (${coach.ratesSource === "settings" ? "from Settings" : "derived from the bills"}); OER and HST from Settings, effective-dated. Fixed charge: ${coach.fixedCharge.mode}. Gap estimation ${coach.estimate ? "on" : "off"}; rows under 90 % clamp coverage are marked estimated.`,
+          note: `Coach house = clamp (${coach.clamp.name})${coach.meter ? ` on the shared meter (${coach.meter.name})` : ""}. Billed hours: the utility's own hourly price and the bill's own delivery and regulatory rates. Estimated hours: the ${coach.plan.toUpperCase()} price of the day and ${coach.rateMethod === "settings" ? "rates from Settings" : coach.rateMethod === "fit" ? `rates fitted to ${coach.derivedRates?.bills} bills` : `the published ${coach.rateClass} delivery rates`}. OER and HST from Settings, effective-dated. Fixed charge: ${coach.fixedCharge.mode}. Gap estimation ${coach.estimate ? "on (meter, else weekly pattern)" : "off"}; rows under 90 % clamp coverage are marked estimated.${coach.warnings.length ? ` ${coach.warnings.join(" ")}` : ""}`,
         };
       }
       const bytes = await writeWorkbook(tables);

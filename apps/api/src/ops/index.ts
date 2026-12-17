@@ -45,7 +45,15 @@ import { APP_VERSION } from "../version.ts";
 export const BACKUP_FORMAT = "coachpotato-backup";
 export const BACKUP_FORMAT_VERSION = 1;
 export type BackupReason =
-  "manual" | "nightly" | "pre_restore" | "pre_reset" | "pre_rebuild" | "pre_migrate" | "cli";
+  | "manual"
+  | "nightly"
+  | "pre_restore"
+  | "pre_reset"
+  | "pre_rebuild"
+  | "pre_migrate"
+  | "pre_clear_data"
+  | "pre_reset_all"
+  | "cli";
 
 export interface OpsContext {
   handle: DbHandle;
@@ -135,7 +143,12 @@ export function createBackup(ctx: OpsContext, reason: BackupReason, audit: Audit
   const createdAt = new Date().toISOString();
   const instanceName = getSetting(db, "instance.name");
   const name = slug(instanceName);
-  let filename = `coachpotato-${name === "coachpotato" ? "" : `${name}-`}${stamp(createdAt)}-${reason}.zip`;
+  // The clean-slate backups are named for the option (`…-pre-clear-data.zip`, EFC-11).
+  const tag =
+    reason === "pre_clear_data" || reason === "pre_reset_all"
+      ? reason.replaceAll("_", "-")
+      : reason;
+  let filename = `coachpotato-${name === "coachpotato" ? "" : `${name}-`}${stamp(createdAt)}-${tag}.zip`;
   if (existsSync(join(dir, filename)))
     filename = filename.replace(".zip", `-${randomUUID().slice(0, 8)}.zip`);
 

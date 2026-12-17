@@ -71,16 +71,30 @@ export const analyticsRoutes: FastifyPluginAsyncZod = async (app) => {
       const anyMeter = meterSensor(db);
       // KPIs follow the layer; the health score is always about the data itself (cleaned).
       const o = { ...overview(hours, issues), health: overview(cleaned, issues).health };
-      // Plan advice is for the bill payer. A sub-unit clamp on a shared meter isn't the whole
-      // account, so when meter data exists the plan comparison comes from the meter.
+      // EFC-10: plan advice always comes from the clamp (Efergy-first), so an import never switches
+      // the card's subject. A sub-unit on a shared meter also gets the whole account's result.
+      const costs = hours.length ? planComparison(hours, costOptions(db, s, hours)) : null;
       const meter =
         s.kind === "ct" && sensorView(s).settings.role === "sub_unit" ? meterSensor(db) : undefined;
       const meterHours = meter ? loadLayer(db, meter, req.query.layer).hours : [];
-      const planSensor = meter && meterHours.length ? meter : s;
-      const planHours = planSensor === s ? hours : meterHours;
-      const costs = planHours.length
-        ? planComparison(planHours, costOptions(db, planSensor, planHours))
-        : null;
+      const account =
+        meter && meterHours.length
+          ? planComparison(meterHours, costOptions(db, meter, meterHours))
+          : null;
+      const brief = (c: NonNullable<typeof costs>, sensorId: number) => ({
+        sensorId,
+        pricesAsOf: c.pricesAsOf,
+        all: c.all,
+        complete: c.complete,
+        cheapest: c.cheapest,
+        unpricedKwh: c.unpricedKwh,
+        months: c.months.map((m) => ({
+          month: m.month,
+          kwh: m.kwh,
+          coverage: m.coverage,
+          incomplete: m.incomplete,
+        })),
+      });
       return {
         sensor: sensorView(s),
         layer: req.query.layer,
@@ -99,21 +113,8 @@ export const analyticsRoutes: FastifyPluginAsyncZod = async (app) => {
           meter: anyMeter ? { sensor: anyMeter.name, ...(lastHour(anyMeter.id) ?? {}) } : null,
           lastImport: lastImport ?? null,
         },
-        costs: costs && {
-          source: planSensor === s ? ("sensor" as const) : ("account" as const),
-          sensorId: planSensor.id,
-          pricesAsOf: costs.pricesAsOf,
-          all: costs.all,
-          complete: costs.complete,
-          cheapest: costs.cheapest,
-          unpricedKwh: costs.unpricedKwh,
-          months: costs.months.map((m) => ({
-            month: m.month,
-            kwh: m.kwh,
-            coverage: m.coverage,
-            incomplete: m.incomplete,
-          })),
-        },
+        costs: costs && { source: "sensor" as const, ...brief(costs, s.id) },
+        accountCosts: account && meter ? brief(account, meter.id) : null,
       };
     },
   );

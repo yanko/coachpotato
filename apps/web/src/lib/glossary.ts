@@ -261,14 +261,14 @@ export const GLOSSARY = {
     group: "Coach house",
     term: "Coach house, usage all-in",
     short:
-      "The coach house's share of the bills: energy at the utility's own hourly price, plus delivery, regulatory, rebate and HST on its kWh.",
-    long: "The account's fixed monthly charge is shown separately unless Settings → Coach house says how to split it. Periods where the clamp measured under 90 % of the hours are marked estimated.",
+      "The coach house's cost on its own kWh: energy, delivery, regulatory, rebate and HST. Billed where a Hydro One bill covers the hours, estimated from published prices and rates elsewhere.",
+    long: "The account's fixed monthly charge is shown separately unless the Coach house settings say how to split it. Each row says which rates it used and carries a badge: Billed, or Estimated.",
   },
   coachUse: {
     group: "Coach house",
     term: "Coach-house use",
     short:
-      "kWh the clamp measured in the hours the meter also has, plus gap estimates if you turned them on.",
+      "kWh the clamp measured, plus gap estimates if you turned them on (from the meter where it has the hour, else the weekly pattern).",
   },
   meterKwhShare: {
     group: "Coach house",
@@ -298,13 +298,13 @@ export const GLOSSARY = {
     group: "Coach house",
     term: "Energy",
     short:
-      "Coach-house kWh in each hour × the utility's price for that hour, from the Green Button data.",
+      "Coach-house kWh in each hour × the price for that hour: the meter's own price where a bill covers it, else the published RPP price for the account's plan plus line losses.",
   },
   statementDeliveryReg: {
     group: "Coach house",
     term: "Delivery + regulatory",
     short:
-      "The per-kWh part of delivery and regulatory charges × coach-house kWh. The rates are derived from your bills (Settings → Coach house).",
+      "The per-kWh part of delivery and regulatory charges × coach-house kWh. Billed rows use that bill's own rates; estimated rows use the method in the Rates column.",
   },
   statementOer: {
     group: "Coach house",
@@ -322,6 +322,64 @@ export const GLOSSARY = {
     term: "Fixed charge",
     short:
       "The account's daily fixed delivery charge for the period. Split as chosen in Settings → Coach house, or shown separately.",
+  },
+
+  statementRates: {
+    group: "Coach house",
+    term: "Rates",
+    short:
+      "Where each row's delivery and regulatory rates came from: a bill, your own rates in Settings, a fit to your bills, or the published Hydro One table.",
+    long: "Estimated hours use the first that exists: the rates you entered, a fit to at least 3 bills, then the published table for your rate class.",
+  },
+  estimateVsBilled: {
+    group: "Coach house",
+    term: "Billed − estimate",
+    short:
+      "For billed rows: the billed cost minus what the estimate would have said for the same hours. Small numbers mean the estimates for unbilled months can be trusted.",
+  },
+  kwhBySource: {
+    group: "Coach house",
+    term: "kWh by source",
+    short:
+      "Measured by the clamp, estimated from the meter (meter minus the main house's usual use), or estimated from the pattern (the same hour of the week in the surrounding 4 weeks).",
+  },
+  provenance: {
+    group: "Coach house",
+    term: "Measured / Estimated / Billed",
+    short:
+      "Measured: from the clamp. Estimated: from published prices and rates, or a gap fill. Billed: from a Hydro One bill and the meter's own hourly prices.",
+    long: "A row that mixes billed and estimated hours is Estimated; its tooltip gives the billed share. Imports list every month whose figures moved, and why.",
+  },
+  deliveryRates: {
+    group: "Costs and plans",
+    term: "Delivery rates",
+    short:
+      "Hydro One's published residential delivery and regulatory charges per rate class, by date. Used for estimated costs when there are no bills to fit to.",
+    long: "Each row keeps its source and effective dates. When a date falls outside every row, the nearest row is used and a warning says so.",
+  },
+  rateClass: {
+    group: "Costs and plans",
+    term: "Rate class",
+    short:
+      "Your Hydro One density class (UR urban, R1 medium, R2 low density), printed on the bill. It picks the delivery rates.",
+  },
+  accountPlan: {
+    group: "Costs and plans",
+    term: "Account plan",
+    short:
+      "The price plan your account is billed on. Estimated energy uses its price for each hour (Tiered: the first-tier price).",
+  },
+  accountPlans: {
+    group: "Costs and plans",
+    term: "Whole account",
+    short:
+      "The same plan comparison on the Hydro One meter, i.e. main house and coach house together.",
+  },
+  hydroOneDownload: {
+    group: "Bills",
+    term: "Download from Hydro One",
+    short:
+      "Hydro One's Green Button download gives hourly meter readings with prices and up to 24 months of bills, as one XML file.",
   },
 
   // ---- Clock check ------------------------------------------------------------------------

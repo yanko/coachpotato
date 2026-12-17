@@ -7,6 +7,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { ACCESS, audit, auditContext } from "../app.ts";
+import { clearData, clearDataPreview, resetAll, resetAllPreview } from "../ops/clean.ts";
 import {
   backupPath,
   createBackup,
@@ -102,6 +103,32 @@ export const maintenanceRoutes: FastifyPluginAsyncZod = async (app) => {
         return await rebuildFromRaw(ctx, auditContext(req));
       } catch (e) {
         return refuse(req, reply, "data.rebuild_rejected", e);
+      }
+    },
+  );
+
+  // EFC-11: the two clean slates. GET previews from the live database; POST runs (backup first).
+  app.get("/api/maintenance/clear-data", { ...ACCESS.admin }, async () => clearDataPreview(ctx));
+  app.post(
+    "/api/maintenance/clear-data",
+    { ...ACCESS.admin, schema: { body: Confirm } },
+    async (req, reply) => {
+      try {
+        return clearData(ctx, auditContext(req));
+      } catch (e) {
+        return refuse(req, reply, "system.clear_data_rejected", e);
+      }
+    },
+  );
+  app.get("/api/maintenance/reset-all", { ...ACCESS.admin }, async () => resetAllPreview(ctx));
+  app.post(
+    "/api/maintenance/reset-all",
+    { ...ACCESS.admin, schema: { body: z.object({ confirm: z.string().max(100) }) } },
+    async (req, reply) => {
+      try {
+        return resetAll(ctx, req.body.confirm, auditContext(req));
+      } catch (e) {
+        return refuse(req, reply, "system.reset_all_rejected", e);
       }
     },
   );

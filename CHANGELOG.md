@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Planned
+- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
+
+## [0.5.0] - 2026-12-17
+
 ### Added
 - Efergy-first costing (SPEC §4.14): every number works with the Efergy data alone; Hydro One data enriches it and never gates it.
   - Provenance badges: Measured, Estimated or Billed on the coach-house statement, its KPIs, the plan card and Costs & Plans.
@@ -21,9 +26,6 @@ All notable changes to this project are documented here. The format is based on 
 ### Changed
 - Plan advice without meter data: the Dashboard and Costs & Plans show the clamp's own comparison, labelled "coach house only — estimate; the plan applies to the whole account". With meter data they still lead with the whole account.
 - The fit of delivery rates to the bills is robust to one bad bill and needs at least 3 bills.
-
-### Planned
-- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 
 ## [0.4.1] - 2026-12-16
 
@@ -124,7 +126,8 @@ First public version.
 - Unraid template (`unraid/coachpotato.xml`), `compose.prod.yaml` and `docs/DEPLOY-UNRAID.md`.
 - Release workflow: native multi-arch builds, an AVX2-free gate under QEMU `SandyBridge` with negative and positive controls (`scripts/ops6.mjs`), provenance attestation and SBOM.
 
-[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/yanko/coachpotato/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/yanko/coachpotato/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/yanko/coachpotato/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/yanko/coachpotato/compare/v0.2.0...v0.3.0

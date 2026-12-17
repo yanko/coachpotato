@@ -91,3 +91,33 @@ test("backup now, then rebuild from raw gives identical data", async ({ page }) 
   await page.getByRole("button", { name: "Verify the chain" }).click();
   await expect(page.getByText(/Intact: /)).toBeVisible();
 });
+
+test("Backups card: where backups go, second copy, nightly; database download", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/settings?tab=backups");
+  const status = page.getByTestId("backup-status");
+  await expect(status).toContainText(/Backups go to.*backups/);
+  await expect(page.getByTestId("backup-copy")).toHaveText(
+    "Not set — backups live only in appdata; map /backup-copy to another share",
+  );
+  await expect(page.getByTestId("backup-nightly")).toContainText(/None yet|OK|Failed/);
+
+  await page.getByRole("button", { name: "Download database (.sqlite)" }).click();
+  const dialog = page.getByRole("dialog", { name: "Download the database" });
+  await expect(dialog.getByRole("radio", { name: /Without credentials/ })).toBeChecked();
+  await expect(dialog.getByTestId("db-full-warning")).toHaveCount(0);
+  let download = page.waitForEvent("download");
+  await dialog.getByRole("link", { name: "Download" }).click();
+  expect((await download).suggestedFilename()).toMatch(
+    /^coachpotato-coach-house-\d{8}-\d{6}\.sqlite$/,
+  );
+
+  await page.getByRole("button", { name: "Download database (.sqlite)" }).click();
+  await dialog.getByRole("radio", { name: /Full copy/ }).check();
+  await expect(dialog.getByTestId("db-full-warning")).toContainText("Keep this file private");
+  download = page.waitForEvent("download");
+  await dialog.getByRole("link", { name: "Download" }).click();
+  expect((await download).suggestedFilename()).toMatch(/-full\.sqlite$/);
+});

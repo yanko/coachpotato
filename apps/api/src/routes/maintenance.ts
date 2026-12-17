@@ -11,6 +11,7 @@ import { clearData, clearDataPreview, resetAll, resetAllPreview } from "../ops/c
 import {
   backupPath,
   createBackup,
+  exportDatabase,
   factoryReset,
   listBackups,
   maintenanceInfo,
@@ -56,6 +57,31 @@ export const maintenanceRoutes: FastifyPluginAsyncZod = async (app) => {
         if (!(e instanceof OpsError)) throw e;
         return reply.code(e.statusCode).send({ error: e.message });
       }
+    },
+  );
+
+  /** v0.6.1: the database as a .sqlite file; credentials blanked unless `copy=full`. */
+  app.get(
+    "/api/maintenance/database",
+    {
+      ...ACCESS.admin,
+      schema: {
+        querystring: z.object({
+          copy: z.enum(["without-credentials", "full"]).default("without-credentials"),
+        }),
+      },
+    },
+    async (req, reply) => {
+      const { filename, bytes } = exportDatabase(
+        ctx,
+        { full: req.query.copy === "full" },
+        auditContext(req),
+      );
+      return reply
+        .header("content-type", "application/vnd.sqlite3")
+        .header("content-disposition", `attachment; filename="${filename}"`)
+        .header("cache-control", "no-store")
+        .send(bytes);
     },
   );
 

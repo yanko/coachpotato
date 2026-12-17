@@ -7,8 +7,8 @@ import { purgeExpiredSessions } from "./auth/sessions.ts";
 import { loadConfig } from "./config.ts";
 import { MigrationError, openDbHandle } from "./db/index.ts";
 import { InboxWatcher } from "./inbox.ts";
-import { createBackup, lastNightlyLocalDate } from "./ops/index.ts";
-import { ensureTariffSeeds, getSetting } from "./settings.ts";
+import { runNightly } from "./ops/index.ts";
+import { ensureTariffSeeds } from "./settings.ts";
 import { APP_VERSION } from "./version.ts";
 
 const config = loadConfig();
@@ -54,16 +54,19 @@ purge.unref();
 /** Nightly backup (OPS-1): once per local day, at or after the configured hour. */
 function nightlyTick() {
   try {
-    if (!getSetting(db, "backup.nightly")) return;
-    const now = Temporal.Now.zonedDateTimeISO("America/Toronto");
-    if (now.hour < getSetting(db, "backup.hour")) return;
-    if (lastNightlyLocalDate(config) === now.toPlainDate().toString()) return;
-    const b = createBackup(
-      { handle, configDir: config.configDir, backupCopyDir: config.backupCopyDir },
-      "nightly",
-      { actor: { type: "system", name: "scheduler" } },
-    );
-    app.log.info({ backup: b.filename }, "nightly backup written");
+    const run = runNightly({
+      handle,
+      configDir: config.configDir,
+      backupCopyDir: config.backupCopyDir,
+    });
+    if (!run) return;
+    if (!run.ok) app.log.error({ error: run.error }, "nightly backup failed");
+    else if (run.copyError)
+      app.log.warn(
+        { backup: run.filename, error: run.copyError },
+        "nightly backup: second copy failed",
+      );
+    else app.log.info({ backup: run.filename }, "nightly backup written");
   } catch (e) {
     app.log.error({ err: e }, "nightly backup failed");
   }

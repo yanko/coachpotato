@@ -377,8 +377,21 @@ export interface MaintenanceResponse {
     databaseBytes: number;
     rawFiles: number;
     rawBytes: number;
+    backupsDir: string;
     backupCopyDir: string | null;
-    nightly: { enabled: boolean; hour: number; keep: number; lastLocalDate: string | null };
+    nightly: {
+      enabled: boolean;
+      hour: number;
+      keep: number;
+      lastLocalDate: string | null;
+      lastRun: {
+        at: string;
+        ok: boolean;
+        filename: string | null;
+        error: string | null;
+        copyError: string | null;
+      } | null;
+    };
   };
   backups: BackupInfo[];
 }

@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Fixed
+- Tests remove the temp folders they create (also when a test fails), and a test run fails if one is left behind. Before, every run left its databases and uploads in the system temp folder, so local real-data runs left copies of real data there. The e2e server removes its folder on shutdown too.
+
 ### Planned
 - Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 

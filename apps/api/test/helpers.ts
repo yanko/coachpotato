@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { RouteOptions } from "fastify";
+import { expect, inject } from "vitest";
 import { buildApp } from "../src/app.ts";
 import { type Config, loadConfig } from "../src/config.ts";
 import { type Db, openDbHandle } from "../src/db/index.ts";
@@ -18,8 +18,38 @@ export const fixture = (name: string) => readFileSync(join(FIXTURE_DIR, name));
 export const PASSWORD = "correct horse battery staple";
 export const CONTROL_TOKEN = "test-control-token";
 
+/**
+ * Temp folders and open apps, by scope: made inside a test ("test", cleaned in afterEach) or in
+ * a beforeAll ("file", cleaned in afterAll). `test/setup.ts` runs the cleanup, also when the
+ * test failed; `test/global-setup.ts` fails the run if anything is left in the run's folder.
+ */
+type Scope = "test" | "file";
+const owned: Record<Scope, { dirs: string[]; closers: (() => unknown)[] }> = {
+  test: { dirs: [], closers: [] },
+  file: { dirs: [], closers: [] },
+};
+const scope = (): Scope => (expect.getState().currentTestName ? "test" : "file");
+
+/** A new folder inside this run's temp root, removed after the test (or file) that made it. */
 export function tempDir(prefix = "coachpotato-"): string {
-  return mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(join(inject("tmpRoot"), prefix));
+  owned[scope()].dirs.push(dir);
+  return dir;
+}
+
+/** Close the apps (and their databases), then delete the folders of one scope. */
+export async function cleanupTemp(which: Scope): Promise<void> {
+  const o = owned[which];
+  const closers = o.closers.splice(0).reverse();
+  for (const close of closers) {
+    try {
+      await close();
+    } catch {
+      // Already closed (e.g. by the test itself): nothing to do.
+    }
+  }
+  for (const dir of o.dirs.splice(0))
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 
 export function testConfig(over: Partial<Config> = {}): Config {
@@ -45,6 +75,10 @@ export async function makeApp(over: Partial<Config> = {}, onRoute?: (r: RouteOpt
     logEcho: false,
   });
   await app.ready();
+  owned[scope()].closers.push(async () => {
+    await app.close();
+    handle.close();
+  });
   return { app, db, config, handle };
 }
 

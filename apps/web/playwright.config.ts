@@ -34,6 +34,8 @@ export default defineConfig({
             url: `http://127.0.0.1:${port}/api/health`,
             reuseExistingServer: false,
             timeout: 60_000,
+            // SIGTERM (not the default SIGKILL) lets e2e/server.mjs delete its temp config folder.
+            gracefulShutdown: { signal: "SIGTERM" as const, timeout: 5_000 },
           },
         ]),
     {

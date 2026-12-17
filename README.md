@@ -71,7 +71,7 @@ Environment variables (all optional):
 | `INBOX_POLL_MS` | `5000` | Inbox scan interval |
 | `LOG_LEVEL` | `info` | Log level |
 
-Everything else (prices, holidays, delivery rates, voltage, calibration, clock mode, sensor roles) is set in the UI and is effective-dated and editable.
+Everything else (prices, holidays, delivery rates, calibration, clock mode, sensor roles) is set in the UI and is effective-dated and editable.
 
 ## Privacy
 

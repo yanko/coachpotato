@@ -25,10 +25,10 @@ test("Efergy only → Green Button → moved months, bills, clock proposal, bill
   await expect(statement).toContainText("Jan 2026");
   await expect(statement.locator('[data-provenance="billed"]')).toHaveCount(0);
   await expect(statement.locator('[data-provenance="estimated"]').first()).toBeVisible();
+  // December 2025 is priced with 2025's rates (seeded since v0.6.1): no coverage warning.
+  await expect(statement).toContainText("Table R1 from 2025-07-01");
   await expect(statement).toContainText("Table R1 from 2026-01-01");
-  await expect(page.getByTestId("coach-warnings")).toContainText(
-    "Delivery rates (R1) before 2026-01-01 not set",
-  );
+  await expect(page.getByTestId("coach-warnings")).toHaveCount(0);
   // No meter data yet: the plan card is the coach house's own comparison, labelled as such.
   await page.goto("/");
   await expect(page.getByTestId("dashboard-plan-scope")).toHaveText(
@@ -120,6 +120,11 @@ test("Efergy only → Green Button → moved months, bills, clock proposal, bill
   await expect(statement).toContainText("Jan 2026");
   await expect(statement).toContainText("Bill from Jan 1, 2026");
   await expect(statement.locator('[data-provenance="billed"]')).toHaveCount(4);
+  // The header gives the data's own range; billed figures explain the delivery split.
+  await expect(page.getByTestId("coach-range")).toHaveText(
+    "Data Sun, Dec 14, 2025 – Thu, Dec 10, 2026",
+  ); // clock UTC−04:00: device 00:00 is 23:00 EST;
+  await expect(statement.getByRole("button", { name: "About Billed", exact: true })).toHaveCount(4);
   await expect(statement).toContainText("Fit to 4 bills");
   await expect(statement).toContainText("Total");
   // At 1360 px with the sidebar open the whole statement fits, totals column included.
@@ -133,12 +138,12 @@ test("Efergy only → Green Button → moved months, bills, clock proposal, bill
   await page.goto("/settings?tab=sensors");
   await expect(page.getByTestId("calibration-hidden")).toBeVisible();
 
-  // Delivery rates: the seeded R1 row with its source.
+  // Delivery rates: the seeded R1 rows, each with its source.
   await page.goto("/settings?tab=delivery");
   await expect(page.getByLabel("Class", { exact: true })).toHaveValue("R1");
-  await expect(
-    page.getByTestId("delivery-rate-row").first().locator('[title*="EB-2025-0030"]'),
-  ).toHaveCount(1);
+  const rateRow = (text: string) => page.getByTestId("delivery-rate-row").filter({ hasText: text });
+  await expect(rateRow("R1 2025-01-01").locator('[title*="EB-2024-0032"]')).toHaveCount(1);
+  await expect(rateRow("R1 2026-07-01").locator('[title*="EB-2026-0146"]')).toHaveCount(1);
 
   // EFC-11: both clean slates preview from the live data (cancelled here; the API tests run them).
   await page.goto("/settings?tab=backups");

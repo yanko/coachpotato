@@ -481,6 +481,8 @@ export type CoachReport =
       estimate: boolean;
       by: "month" | "bill";
       billsAvailable: boolean;
+      /** First and last day with coach-house kWh. */
+      dataRange: { from: string; to: string } | null;
       plan: "tou" | "ulo" | "tiered";
       fixedCharge: {
         mode: "not_included" | "kwh_share" | "half" | "fixed_percent" | "none";
@@ -587,4 +589,8 @@ export interface RateCheck {
   checkId: string;
   checkedOn: string;
   sources: (RateRun & { hasChanges: boolean })[];
+}
+
+export interface LatestImport {
+  latest: { importOrder: number; filename: string; importedAt: string; importedBy: string } | null;
 }

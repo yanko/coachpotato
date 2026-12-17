@@ -350,6 +350,13 @@ export const GLOSSARY = {
       "Measured: from the clamp. Estimated: from published prices and rates, or a gap fill. Billed: from a Hydro One bill and the meter's own hourly prices.",
     long: "A row that mixes billed and estimated hours is Estimated; its tooltip gives the billed share. Imports list every month whose figures moved, and why.",
   },
+  billedDelivery: {
+    group: "Coach house",
+    term: "Billed",
+    short:
+      "From a Hydro One bill: the meter's hourly prices and the bill's own delivery and regulatory charges. Mostly billed: at least half the kWh are billed, the rest estimated.",
+    long: "A bill gives delivery as one line. Its fixed part (per day) comes from the rates fitted to all your bills (the published table until there are enough bills); the rest is shared by kWh. So when more bills arrive, the fit moves a little and billed months can shift slightly.",
+  },
   rateSources: {
     group: "Costs and plans",
     term: "Rate sources",

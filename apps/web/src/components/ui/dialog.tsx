@@ -12,6 +12,7 @@ export function Dialog({
   children,
   footer,
   className,
+  closeIcon = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -20,6 +21,8 @@ export function Dialog({
   children?: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
+  /** The corner ✕. Leave it off when the footer already has the only "Close" button. */
+  closeIcon?: boolean;
 }) {
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
@@ -43,12 +46,14 @@ export function Dialog({
           </div>
           {children}
           {footer ? <div className="flex flex-wrap justify-end gap-2">{footer}</div> : null}
-          <D.Close
-            className="text-muted-foreground hover:text-foreground absolute top-4 right-4 rounded-sm"
-            aria-label="Close"
-          >
-            <X className="size-4" />
-          </D.Close>
+          {closeIcon ? (
+            <D.Close
+              className="text-muted-foreground hover:text-foreground absolute top-4 right-4 rounded-sm"
+              aria-label="Close"
+            >
+              <X className="size-4" />
+            </D.Close>
+          ) : null}
         </D.Content>
       </D.Portal>
     </D.Root>

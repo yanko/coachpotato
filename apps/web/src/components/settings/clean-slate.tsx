@@ -67,6 +67,7 @@ function Done({ result, onClose }: { result: CleanSlateResult; onClose: () => vo
       onOpenChange={(o) => !o && onClose()}
       title="Done"
       description="To undo it, restore this backup from the list above."
+      closeIcon={false}
       footer={<Button onClick={onClose}>Close</Button>}
     >
       <p className="text-sm">

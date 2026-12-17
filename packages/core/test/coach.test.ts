@@ -365,11 +365,19 @@ describe("coach house on a shared meter", () => {
 });
 
 describe("Hydro One delivery rates table", () => {
+  const seedOn = (cls: string, date: string) => {
+    const hit = rowOn(
+      DELIVERY_RATE_SEEDS.filter((r) => r.rateClass === cls),
+      date,
+    );
+    if (!hit || hit.outside) throw new Error(`no ${cls} seed on ${date}`);
+    return hit.row;
+  };
+
   it("turns a row into $/day and ¢/kWh, with the DRP cap and line losses", () => {
-    const ur = DELIVERY_RATE_SEEDS.find((r) => r.rateClass === "UR");
-    const r1 = DELIVERY_RATE_SEEDS.find((r) => r.rateClass === "R1");
-    const r2 = DELIVERY_RATE_SEEDS.find((r) => r.rateClass === "R2");
-    if (!ur || !r1 || !r2) throw new Error("seeds");
+    const ur = seedOn("UR", "2026-08-01");
+    const r1 = seedOn("R1", "2026-08-01");
+    const r2 = seedOn("R2", "2026-08-01");
     const u = tableRates(ur);
     expect(u?.deliveryFixedPerDay).toBeCloseTo(((42.2 + 0.42 + 0.25) * 12) / 365, 9);
     expect(u?.deliveryCentsPerKwh).toBeCloseTo(-0.55 + (1.41 + 1.0) * 1.057, 9);
@@ -387,15 +395,42 @@ describe("Hydro One delivery rates table", () => {
     );
   });
 
+  it("seeds 2025 and 2026 with the DRP cap that changed each July 1 (EB-2025-0133, EB-2026-0146)", () => {
+    const cap = (date: string) => seedOn("R1", date).drpCapMonthly;
+    expect([cap("2025-03-01"), cap("2025-09-01"), cap("2026-03-01"), cap("2026-09-01")]).toEqual([
+      41.39, 42.88, 42.88, 44.47,
+    ]);
+    expect(seedOn("UR", "2025-03-01").drpCapMonthly).toBeNull(); // DRP: R1 and R2 only
+    // 2025: riders that ended June 30 leave the distribution rate in July.
+    expect(seedOn("UR", "2025-06-30").distributionCentsPerKwh).toBe(-0.3);
+    expect(seedOn("UR", "2025-07-01").distributionCentsPerKwh).toBe(-0.37);
+    expect(seedOn("R2", "2025-07-01").serviceChargeMonthly).toBe(83.02); // 143.96 − 0.44 − 60.50
+    const dec25 = tableRates(seedOn("R1", "2025-12-15"));
+    expect(dec25?.deliveryFixedPerDay).toBeCloseTo(((42.88 + 0.42 + 0.25) * 12) / 365, 9);
+    expect(dec25?.regulatoryCentsPerKwh).toBeCloseTo((0.45 + 0.15) * 1.076, 9);
+    // Every row has its sources and no gaps between 2025-01-01 and 2026-12-31.
+    for (const cls of ["UR", "R1", "R2"]) {
+      const rows = DELIVERY_RATE_SEEDS.filter((r) => r.rateClass === cls);
+      expect(rows.map((r) => `${r.effectiveFrom}…${r.effectiveTo}`)).toEqual([
+        "2025-01-01…2025-06-30",
+        "2025-07-01…2025-12-31",
+        "2026-01-01…2026-06-30",
+        "2026-07-01…2026-12-31",
+      ]);
+      for (const r of rows)
+        expect(r.verified && r.source.includes("OEB EB-20") && !!r.sourceUrl).toBe(true);
+    }
+  });
+
   it("finds the row on a date or the nearest one, and warns outside the table", () => {
     const rows = DELIVERY_RATE_SEEDS.filter((r) => r.rateClass === "R1");
     expect(rowOn(rows, "2026-06-01")?.outside).toBeNull();
-    expect(rowOn(rows, "2025-12-20")?.outside).toBe("before");
+    expect(rowOn(rows, "2024-12-20")?.outside).toBe("before");
     expect(rowOn(rows, "2027-01-02")?.outside).toBe("after");
     expect(rowOn([], "2026-01-01")).toBeNull();
     expect(coverageWarnings(rows, "2026-02-01", "2026-03-01", "Delivery rates (R1)")).toEqual([]);
-    expect(coverageWarnings(rows, "2025-12-14", "2027-01-03", "Delivery rates (R1)")).toEqual([
-      "Delivery rates (R1) before 2026-01-01 not set — check hydroone.com/rates and the OEB",
+    expect(coverageWarnings(rows, "2024-12-14", "2027-01-03", "Delivery rates (R1)")).toEqual([
+      "Delivery rates (R1) before 2025-01-01 not set — check hydroone.com/rates and the OEB",
       "Delivery rates (R1) after 2026-12-31 not set — check hydroone.com/rates and the OEB",
     ]);
     expect(coverageWarnings([], "2026-01-01", "2026-01-02", "X")).toHaveLength(1);

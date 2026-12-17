@@ -64,7 +64,15 @@ import {
 } from "@/components/ui/sidebar";
 import { Segmented } from "@/components/ui/toggle-group";
 import { api, setCsrf } from "@/lib/api";
-import { LAYER_INFO, LAYERS, type Layer, setLayer, useLayer } from "@/lib/layer";
+import {
+  calibrationIsIdentity,
+  LAYER_INFO,
+  LAYERS,
+  type Layer,
+  layerLabel,
+  setLayer,
+  useLayer,
+} from "@/lib/layer";
 import { q, queryClient } from "@/lib/queries";
 import { useCan } from "@/lib/role";
 import { useTheme } from "@/lib/theme";
@@ -131,6 +139,8 @@ function currentPage(path: string) {
 /** The global data layer; every chart and total follows it (Data Health excepted). */
 export function LayerSelect() {
   const layer = useLayer();
+  const sensors = useQuery(q.sensors());
+  const identity = calibrationIsIdentity(sensors.data?.sensors);
   return (
     <span className="flex items-center gap-1.5 text-xs">
       <label className="flex items-center gap-1.5">
@@ -143,7 +153,7 @@ export function LayerSelect() {
         >
           {LAYERS.map((l) => (
             <option key={l} value={l}>
-              {LAYER_INFO[l].label}
+              {layerLabel(l, identity)}
             </option>
           ))}
         </select>

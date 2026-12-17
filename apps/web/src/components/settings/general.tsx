@@ -49,79 +49,6 @@ function InstanceName() {
   );
 }
 
-function LocationSetting() {
-  const s = useSetting("location");
-  const [draft, setDraft] = useState<{ city: string; latitude: string; longitude: string } | null>(
-    null,
-  );
-  if (!s.loaded || !s.value) return <Loading />;
-  const cur = draft ?? {
-    city: s.value.city ?? "",
-    latitude: s.value.latitude?.toString() ?? "",
-    longitude: s.value.longitude?.toString() ?? "",
-  };
-  const num = (x: string) => (x.trim() === "" ? null : Number(x));
-  return (
-    <SettingCard
-      title="Location"
-      description="Optional; not used yet"
-      isDefault={s.isDefault}
-      updated={s.updated}
-      onReset={() => s.reset().then(() => setDraft(null))}
-    >
-      <form
-        className="grid gap-3 sm:grid-cols-[1fr_10rem_10rem_auto] sm:items-end"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void s
-            .save({
-              city: cur.city.trim() || null,
-              latitude: num(cur.latitude),
-              longitude: num(cur.longitude),
-            })
-            .then(() => setDraft(null));
-        }}
-      >
-        <div className={field}>
-          <Label htmlFor="loc-city">City</Label>
-          <Input
-            id="loc-city"
-            value={cur.city}
-            onChange={(e) => setDraft({ ...cur, city: e.target.value })}
-          />
-        </div>
-        <div className={field}>
-          <Label htmlFor="loc-lat">Latitude</Label>
-          <Input
-            id="loc-lat"
-            type="number"
-            step="0.0001"
-            min={-90}
-            max={90}
-            value={cur.latitude}
-            onChange={(e) => setDraft({ ...cur, latitude: e.target.value })}
-          />
-        </div>
-        <div className={field}>
-          <Label htmlFor="loc-lon">Longitude</Label>
-          <Input
-            id="loc-lon"
-            type="number"
-            step="0.0001"
-            min={-180}
-            max={180}
-            value={cur.longitude}
-            onChange={(e) => setDraft({ ...cur, longitude: e.target.value })}
-          />
-        </div>
-        <Button type="submit" disabled={draft === null || s.saving}>
-          Save
-        </Button>
-      </form>
-    </SettingCard>
-  );
-}
-
 function CompleteThreshold() {
   const s = useSetting("plans.completeThreshold");
   const [draft, setDraft] = useState<string | null>(null);
@@ -168,7 +95,6 @@ export function GeneralSettings() {
     <div className="grid gap-4">
       <InstanceName />
       <CompleteThreshold />
-      <LocationSetting />
     </div>
   );
 }
@@ -188,13 +114,6 @@ const SENSOR_FIELDS: {
     help: "Calibrated = Adjusted × this. Compare a month with the Hydro One meter to set it (e.g. 1.04 if the clamp reads 4 % low).",
     step: "0.001",
     min: 0.001,
-  },
-  {
-    key: "voltage",
-    label: "Voltage (V)",
-    help: "What the Efergy hub was set to.",
-    step: "1",
-    min: 1,
   },
   {
     key: "dropoutMinHours",
@@ -233,7 +152,9 @@ function SensorCard({ s }: { s: SensorView }) {
     s.kind === "ct" &&
     s.settings.role === "sub_unit" &&
     !!all.data?.sensors.some((x) => x.kind === "meter");
-  const fields = SENSOR_FIELDS.filter((f) => !(subUnitOnMeter && f.key === "calibrationFactor"));
+  // Still shown if a factor other than 1 was set before, so it can be put back to 1.
+  const hideFactor = subUnitOnMeter && s.settings.calibrationFactor === 1;
+  const fields = SENSOR_FIELDS.filter((f) => !(hideFactor && f.key === "calibrationFactor"));
   const [name, setName] = useState(s.name);
   const [vals, setVals] = useState<Record<string, string>>(() =>
     Object.fromEntries(SENSOR_FIELDS.map((f) => [f.key, String(s.settings[f.key])])),
@@ -307,7 +228,7 @@ function SensorCard({ s }: { s: SensorView }) {
             </p>
           </div>
         ) : null}
-        {subUnitOnMeter ? (
+        {hideFactor ? (
           <p className={`${hint} sm:col-span-2`} data-testid="calibration-hidden">
             Calibration against the meter doesn't apply: this clamp is a sub-unit (the coach house)
             on a shared meter that also measures the main house. The clock check on Data Health

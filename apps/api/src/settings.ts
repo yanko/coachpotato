@@ -27,7 +27,6 @@ import { ensureRateSourceSeeds } from "./rates/seed.ts";
 /** Built-in defaults: the core seeds, or plain app defaults (instance name, backups). */
 export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValue<K> } = {
   "instance.name": "coachpotato",
-  location: { city: null, latitude: null, longitude: null },
   "tariff.periods.tou": TOU_PERIODS,
   "tariff.periods.ulo": ULO_PERIODS,
   "tariff.summer": { ...SUMMER_MONTHS },

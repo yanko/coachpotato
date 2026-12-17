@@ -1,4 +1,6 @@
 /** Excel export (SPEC ING-9): range, layer, basis and prices → GET /api/export/xlsx. */
+
+import { useQuery } from "@tanstack/react-query";
 import { FileSpreadsheet } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -6,10 +8,12 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { LAYER_INFO, LAYERS, type Layer, useLayer } from "@/lib/layer";
+import { calibrationIsIdentity, LAYERS, type Layer, layerLabel, useLayer } from "@/lib/layer";
+import { q } from "@/lib/queries";
 
 export function ExportButton({ first, last }: { first?: string; last?: string }) {
   const global = useLayer();
+  const identity = calibrationIsIdentity(useQuery(q.sensors()).data?.sensors);
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({
     from: first?.slice(0, 10) ?? "",
@@ -79,7 +83,7 @@ export function ExportButton({ first, last }: { first?: string; last?: string })
             >
               {LAYERS.map((l) => (
                 <option key={l} value={l}>
-                  {LAYER_INFO[l].label}
+                  {layerLabel(l, identity)}
                 </option>
               ))}
             </Select>

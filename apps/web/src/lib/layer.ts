@@ -21,6 +21,23 @@ export const LAYER_INFO: Record<Layer, { label: string; term: Term; help: string
   },
 };
 
+/** Shown next to Calibrated while every sensor's factor is 1: the two layers are the same. */
+export const CALIBRATED_IS_ADJUSTED = "same as Adjusted (factor 1)";
+
+/** True when calibration changes nothing: there are sensors and every factor is 1. */
+export function calibrationIsIdentity(
+  sensors: readonly { settings: { calibrationFactor: number } }[] | undefined,
+): boolean {
+  return !!sensors?.length && sensors.every((s) => s.settings.calibrationFactor === 1);
+}
+
+/** A layer's label; Calibrated says it's the same as Adjusted when every factor is 1. */
+export function layerLabel(l: Layer, identity: boolean): string {
+  return l === "calibrated" && identity
+    ? `${LAYER_INFO.calibrated.label} · ${CALIBRATED_IS_ADJUSTED}`
+    : LAYER_INFO[l].label;
+}
+
 const KEY = "coachpotato-layer";
 const listeners = new Set<() => void>();
 

@@ -4,8 +4,17 @@
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Archive, Database, Download, RotateCcw, ShieldCheck, Upload, Wrench } from "lucide-react";
-import { useRef, useState } from "react";
+import {
+  Archive,
+  Database,
+  Download,
+  RotateCcw,
+  ShieldCheck,
+  TriangleAlert,
+  Upload,
+  Wrench,
+} from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { type Col, DataTable } from "@/components/data-table";
 import { LoadError, Loading } from "@/components/empty";
@@ -19,6 +28,7 @@ import { api, type BackupInfo, type MaintenanceResponse, setCsrf } from "@/lib/a
 import { fmtWhen } from "@/lib/format";
 import { invalidateData, q, queryClient } from "@/lib/queries";
 import { useSetting } from "@/lib/settings";
+import { cn } from "@/lib/utils";
 import { CleanSlateCards } from "./clean-slate";
 import { field, hint, SettingCard } from "./common";
 
@@ -255,6 +265,16 @@ function DatabaseDownload() {
 }
 
 /** Where backups go, whether a second copy is set up, and how the last nightly run went. */
+/** A warning in text ink with the status colour on its icon (never colour alone). */
+function Warning({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span className={cn("inline-flex items-start gap-1.5", className)}>
+      <TriangleAlert className="text-status-warning mt-0.5 size-4 shrink-0" aria-hidden />
+      <span>{children}</span>
+    </span>
+  );
+}
+
 function BackupStatus({ info }: { info: MaintenanceResponse["info"] }) {
   const run = info.nightly.lastRun;
   return (
@@ -274,9 +294,9 @@ function BackupStatus({ info }: { info: MaintenanceResponse["info"] }) {
             there
           </>
         ) : (
-          <span className="text-status-warning">
+          <Warning>
             Not set — backups live only in appdata; map /backup-copy to another share
-          </span>
+          </Warning>
         )}
       </dd>
       <dt className="text-muted-foreground">Last nightly</dt>
@@ -291,9 +311,7 @@ function BackupStatus({ info }: { info: MaintenanceResponse["info"] }) {
           <>
             {fmtWhen(run.at)} · <Badge variant="good">OK</Badge> {run.filename}
             {run.copyError ? (
-              <span className="text-status-warning block">
-                The second copy failed: {run.copyError}
-              </span>
+              <Warning className="flex">The second copy failed: {run.copyError}</Warning>
             ) : null}
           </>
         ) : (

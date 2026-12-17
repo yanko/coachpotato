@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- Pages refresh by themselves when the inbox imports a file, with a short "New data imported — updated" notice naming it.
+- Settings → Backups (admin): **Download database (.sqlite)**, a consistent copy of the database. By default without credentials (password hashes, sessions, invite and reset links blanked); **Full copy** keeps them, with a warning. Audited.
+- The Backups card says where backups go, whether a second copy is set ("Not set — backups live only in appdata; map /backup-copy to another share"), and when the last nightly backup ran and how it went, failures included.
+- `docs/DATA-MODEL.md`: a diagram and one line per table and column, generated from the database schema (`node scripts/data-model.mjs`); CI checks it's up to date.
+- Hydro One 2025 delivery rates (UR, R1, R2, from the OEB 2025 rate order, with sources), so December 2025 is no longer priced with 2026 rates. Instances that never edited their delivery table get them automatically; an edited table is kept as it is.
+
+### Changed
+- Coach house: the headline reads **Mostly billed · N %** when at least half the kWh are billed; the header shows the data's own first and last day rather than whole months.
+- The **Billed** badge's ⓘ explains that each bill's delivery line is split into fixed and per-kWh parts by a fit to all bills, so billed months can shift slightly when more bills arrive.
+- The Calibrated layer reads "same as Adjusted (factor 1)" while every calibration factor is 1.
+- Clear data's Done dialog has a single **Close** button.
+- A failing second backup copy no longer fails the backup itself; it's shown on the card and audited.
+
+### Removed
+- Two settings that changed nothing: **Location** (there's no weather data yet) and the sensor **Voltage** field (imported files already carry the hub's kWh; a scale error is what the calibration factor is for). Every remaining setting and control now has a test proving it changes something.
+
+### Fixed
+- Leaving a page while a large chart (the Usage heatmap) was still painting on a slow machine logged an error ("Cannot read properties of null").
+- The Ontario Distribution Rate Protection cap for July 2025 – June 2026 is $42.88; it was $44.47 (the amount from July 2026) for all of 2026.
+
 ### Planned
 - Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 

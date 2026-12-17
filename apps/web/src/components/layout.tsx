@@ -149,7 +149,8 @@ export function LayerSelect() {
           aria-label="Data layer"
           value={layer}
           onChange={(e) => setLayer(e.target.value as Layer)}
-          className="bg-muted h-7 rounded-md border-0 px-2 text-xs font-medium focus-visible:ring-[3px] focus-visible:ring-ring/50 outline-none"
+          // A phone shows the start of a long label ("Calibrated · same as…"); the list is whole.
+          className="bg-muted h-7 max-w-32 truncate rounded-md border-0 px-2 text-xs font-medium focus-visible:ring-[3px] focus-visible:ring-ring/50 outline-none sm:max-w-none"
         >
           {LAYERS.map((l) => (
             <option key={l} value={l}>

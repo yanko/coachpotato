@@ -30,16 +30,25 @@ export function EChart({
     if (!el.current) return;
     const c = echarts.init(el.current, undefined, { renderer: "canvas" });
     chart.current = c;
+    guardPainter(c);
     c.on("datazoom", () => {
       const dz = (c.getOption() as { dataZoom?: { startValue?: number; endValue?: number }[] })
         .dataZoom?.[0];
       if (dz?.startValue !== undefined && dz.endValue !== undefined)
         zoomCb.current?.(dz.startValue, dz.endValue);
     });
-    const ro = new ResizeObserver(() => c.resize());
+    // On the next frame, and never on a disposed chart (StrictMode's dev remount).
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!c.isDisposed()) c.resize();
+      });
+    });
     ro.observe(el.current);
     return () => {
       ro.disconnect();
+      cancelAnimationFrame(frame);
       c.dispose();
       chart.current = null;
     };
@@ -52,15 +61,35 @@ export function EChart({
         aria: { enabled: true, label: { description: label } },
         ...option,
       },
-      // Lazy: render on zrender's next frame, not inside setOption. A synchronous render of a
-      // large series (the hour × day heatmap) paints part now and queues the rest for the next
-      // frame; a chart disposed in between (React StrictMode's dev remount, every visit) made
-      // that frame throw "Cannot read properties of null (reading 'layerStack')" (zrender 6.1).
+      // Lazy: render on zrender's next frame, not inside setOption.
       { notMerge: true, lazyUpdate: true },
     );
   }, [option, label]);
 
   return <div ref={el} role="img" aria-label={label} style={{ height, width: "100%" }} />;
+}
+
+/**
+ * zrender 6.1 paints a long display list (the hour × day heatmap on a slow CPU) over several
+ * frames, and the next frame doesn't check whether the chart was disposed in between: it threw
+ * "Cannot read properties of null (reading 'layerStack')" when a chart unmounted mid-paint (React
+ * StrictMode's dev remount, or leaving the page). Disposing nulls the painter's internals, so a
+ * frame that finds them gone just stops. Patched once on the painter's prototype; if a zrender
+ * update renames the method, nothing is patched and e2e/03-dev-smoke.spec.ts fails again.
+ */
+function guardPainter(c: echarts.ECharts) {
+  type PaintList = (this: { _i: unknown }, ...args: unknown[]) => unknown;
+  const proto = Object.getPrototypeOf(c.getZr().painter) as {
+    _paintList?: PaintList;
+    __coachpotatoGuard?: true;
+  };
+  const paint = proto._paintList;
+  if (proto.__coachpotatoGuard || typeof paint !== "function") return;
+  proto._paintList = function (...args) {
+    if (this._i == null) return;
+    return paint.apply(this, args);
+  };
+  proto.__coachpotatoGuard = true;
 }
 
 export interface ChartTheme {

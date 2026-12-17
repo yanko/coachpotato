@@ -1,7 +1,7 @@
 // Starts the API serving the built web app on a fresh, temporary database (Playwright webServer).
 // Cross-platform: plain Node, no shell.
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -24,5 +24,10 @@ const child = spawn(process.execPath, [resolve(here, "../../api/src/main.ts")], 
     LOG_LEVEL: "warn",
   },
 });
+// The config folder (database, archived uploads, backups) goes when the server does.
+const cleanup = () => rmSync(configDir, { recursive: true, force: true, maxRetries: 5 });
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => child.kill(sig));
-child.on("exit", (code) => process.exit(code ?? 0));
+child.on("exit", (code) => {
+  cleanup();
+  process.exit(code ?? 0);
+});

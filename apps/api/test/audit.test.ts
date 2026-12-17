@@ -73,13 +73,14 @@ describe("AUD-1 hash chain", () => {
     const { app } = await makeApp();
     const s = await setupAdmin(app);
     const v = await app.inject({ url: "/api/audit/verify", headers: { cookie: s.cookie } });
-    expect(v.json()).toMatchObject({ ok: true, rows: 2 }); // tariff.seed + auth.setup
+    // rates.source.seed + tariff.seed + auth.setup
+    expect(v.json()).toMatchObject({ ok: true, rows: 3 });
     const csv = await app.inject({ url: "/api/audit/export.csv", headers: { cookie: s.cookie } });
     expect(csv.headers["content-type"]).toContain("text/csv");
     const lines = csv.body.trim().split("\r\n");
     expect(lines[0]).toMatch(/^id,ts,actor_type|^id,ts,actorType/);
-    expect(lines).toHaveLength(3);
-    expect(lines[2]).toContain("auth.setup_admin");
+    expect(lines).toHaveLength(4); // header + 3 rows
+    expect(lines[3]).toContain("auth.setup_admin");
     const list = await app.inject({ url: "/api/audit?limit=10", headers: { cookie: s.cookie } });
     expect(list.json().entries[0].action).toBe("auth.setup_admin");
   });
@@ -173,6 +174,28 @@ describe("AUD-1 every mutating endpoint is audited", () => {
     "POST /api/maintenance/reset-all": () => ({
       url: "/api/maintenance/reset-all",
       payload: { confirm: "not the name" },
+    }),
+    "POST /api/rates/sources": () => ({
+      url: "/api/rates/sources",
+      payload: { name: "x", url: "https://example.org/", enabled: false, template: {} },
+    }),
+    "PUT /api/rates/sources/:id": () => ({
+      url: "/api/rates/sources/999999",
+      payload: { name: "x", url: "https://example.org/", enabled: false },
+    }),
+    "DELETE /api/rates/sources/:id": () => ({ url: "/api/rates/sources/999999" }),
+    "POST /api/rates/sources/:id/template": () => ({
+      url: "/api/rates/sources/999999/template",
+      payload: { template: {} },
+    }),
+    "POST /api/rates/sources/:id/test": () => ({
+      url: "/api/rates/sources/999999/test",
+      payload: { template: {} },
+    }),
+    "POST /api/rates/check": () => ({ url: "/api/rates/check" }),
+    "POST /api/rates/apply": () => ({
+      url: "/api/rates/apply",
+      payload: { checkId: "00000000-0000-4000-8000-000000000000", sourceIds: [1] },
     }),
     "POST /api/control/:command": () => ({ url: "/api/control/backup", payload: {} }),
     "POST /api/invites": () => ({

@@ -27,6 +27,7 @@ import type { Db, DbHandle } from "./db/index.ts";
 import { cleanUrl } from "./logs/redact.ts";
 import { type LogEntry, LogStore } from "./logs/store.ts";
 import type { OpsContext } from "./ops/index.ts";
+import { type FetchOptions, fixtureFetch } from "./rates/fetch.ts";
 import { adjustRoutes } from "./routes/adjust.ts";
 import { analyticsRoutes } from "./routes/analytics.ts";
 import { auditRoutes } from "./routes/audit.ts";
@@ -41,6 +42,7 @@ import { inboxRoutes } from "./routes/inbox.ts";
 import { logRoutes } from "./routes/logs.ts";
 import { maintenanceRoutes } from "./routes/maintenance.ts";
 import { meterRoutes } from "./routes/meter.ts";
+import { rateRoutes } from "./routes/rates.ts";
 import { settingsRoutes } from "./routes/settings.ts";
 import { userRoutes } from "./routes/users.ts";
 import { getSetting } from "./settings.ts";
@@ -77,6 +79,8 @@ declare module "fastify" {
     config: Config;
     ops: OpsContext;
     logs: LogStore;
+    /** How rate sources are fetched (tests inject a fake; see rates/fetch.ts). */
+    rateFetch: FetchOptions;
   }
 }
 
@@ -171,6 +175,8 @@ export interface BuildOptions {
   controlToken?: string;
   /** Copy server log lines to stdout (default true; tests turn it off). */
   logEcho?: boolean;
+  /** Rate-source fetching (tests): resolver and transport instead of DNS and https. */
+  rateFetch?: FetchOptions;
 }
 
 /** Requests kept off the Logs page (they still reach stdout): the log routes and health checks. */
@@ -253,6 +259,10 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
   app.decorate("config", config);
   app.decorate("ops", { handle, configDir: config.configDir, backupCopyDir: config.backupCopyDir });
   app.decorate("logs", logs);
+  app.decorate(
+    "rateFetch",
+    opts.rateFetch ?? (config.rateFixturesDir ? fixtureFetch(config.rateFixturesDir) : {}),
+  );
   app.decorateRequest("user", null);
   app.decorateRequest("auditWritten", false);
   app.setValidatorCompiler(validatorCompiler);
@@ -359,6 +369,7 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
   await app.register(coachRoutes);
   await app.register(userRoutes);
   await app.register(logRoutes);
+  await app.register(rateRoutes);
   await app.register(controlRoutes(opts.controlToken));
 
   // Production: the built web app on the same port, with SPA fallback for client routes.

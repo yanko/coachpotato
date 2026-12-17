@@ -24,6 +24,11 @@ export interface Config {
   webDist: string | null;
   /** Second folder every new backup is copied to (another share or a NAS mount); null = off. */
   backupCopyDir: string | null;
+  /**
+   * Test-only (the e2e server): answer rate-source fetches from files in this folder instead of
+   * the network (COACHPOTATO_RATE_FIXTURES). Never set in production.
+   */
+  rateFixturesDir: string | null;
 }
 
 function trustProxyFrom(v: string | undefined): Config["trustProxy"] {
@@ -60,5 +65,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: env.LOG_LEVEL ?? "info",
     webDist: webDistFrom(env.WEB_DIST),
     backupCopyDir: env.BACKUP_COPY_DIR ? resolve(env.BACKUP_COPY_DIR) : null,
+    rateFixturesDir: env.COACHPOTATO_RATE_FIXTURES ? resolve(env.COACHPOTATO_RATE_FIXTURES) : null,
   };
 }

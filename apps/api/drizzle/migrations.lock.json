@@ -25,6 +25,11 @@
       "tag": "0004_auth3_invites_resets",
       "when": 1797378472441,
       "sha256": "eeaedb99900b958691ab3ba555cc790e8f619dffcf0b3e33333bdd843524e627"
+    },
+    {
+      "tag": "0005_sturdy_quicksilver",
+      "when": 1797536072925,
+      "sha256": "254571b7c2785128bb05bf497866e4b0c44bcbd86ead8e6c1fce6c9e7176dad5"
     }
   ]
 }

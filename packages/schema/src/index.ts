@@ -1,6 +1,15 @@
 /**
  * Zod schemas shared by api and web. Defaults mirror `@coachpotato/core` (checked in tests).
  */
+import {
+  DELIVERY_FIELDS,
+  type DeliveryField,
+  RATE_DATE_FORMATS,
+  RATE_SOURCE_TYPES,
+  RATE_TARGETS,
+  RATE_UNITS,
+  templateProblems,
+} from "@coachpotato/core";
 import { z } from "zod";
 
 export const ClockMode = z.enum(["device_standard_time", "local_with_dst", "fixed_offset"]);
@@ -311,3 +320,97 @@ export const ClientLogBatch = z.object({
   events: z.array(ClientLogEvent).min(1).max(50),
 });
 export type ClientLogBatch = z.infer<typeof ClientLogBatch>;
+
+// ── Rate sources and templates (SPEC §4.15) ────────────────────────────────────────────────
+
+const pattern = z
+  .string()
+  .min(1)
+  .max(500)
+  .refine(
+    (p) => {
+      try {
+        new RegExp(p, "i");
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    { message: "Not a valid regular expression" },
+  );
+const RateUnitZ = z.enum(RATE_UNITS);
+const CellRefZ = z.strictObject({
+  row: pattern,
+  column: pattern,
+  unit: RateUnitZ,
+  optional: z.boolean().optional(),
+});
+const TextRefZ = z.strictObject({ pattern, unit: RateUnitZ, optional: z.boolean().optional() });
+const ValueRefZ = z.union([CellRefZ, TextRefZ]);
+const DateSpecZ = z.strictObject({ pattern, format: z.enum(RATE_DATE_FORMATS) });
+
+/** A declarative rate template (RS-2). Parsed as data; nothing in it is ever executed. */
+export const RateTemplate = z
+  .strictObject({
+    schema: z.literal(1),
+    target: z.enum(RATE_TARGETS),
+    sourceType: z.enum(RATE_SOURCE_TYPES),
+    absent: z.array(z.string().max(20)).max(20).optional(),
+    effectiveFrom: DateSpecZ.optional(),
+    effectiveTo: z.discriminatedUnion("rule", [
+      z.strictObject({ rule: z.literal("open") }),
+      z.strictObject({ rule: z.literal("months"), months: z.int().min(1).max(60) }),
+      z.strictObject({ rule: z.literal("inherit") }),
+    ]),
+    carryOver: z.array(z.enum(DELIVERY_FIELDS as [DeliveryField, ...DeliveryField[]])).optional(),
+    blocks: z
+      .array(
+        z.strictObject({
+          locator: z.strictObject({
+            selector: z.string().min(1).max(200).optional(),
+            index: z.int().min(0).max(200).optional(),
+            after: pattern.optional(),
+            start: pattern.optional(),
+            end: pattern.optional(),
+          }),
+          effectiveFrom: DateSpecZ.optional(),
+          records: z
+            .array(
+              z.strictObject({
+                key: z.string().min(1).max(20),
+                fields: z.record(
+                  z.string().min(1).max(60),
+                  z.strictObject({
+                    value: ValueRefZ.optional(),
+                    sum: z.array(ValueRefZ).min(2).max(8).optional(),
+                    range: z.tuple([z.number(), z.number()]),
+                  }),
+                ),
+              }),
+            )
+            .min(1)
+            .max(20),
+        }),
+      )
+      .min(1)
+      .max(20),
+    notes: z.string().max(2000).optional(),
+  })
+  .superRefine((t, ctx) => {
+    for (const message of templateProblems(t)) ctx.addIssue({ code: "custom", message });
+  });
+export type RateTemplateInput = z.infer<typeof RateTemplate>;
+
+const httpsUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((u) => URL.canParse(u) && new URL(u).protocol === "https:", {
+    message: "Only https:// addresses can be fetched",
+  });
+
+export const RateSourceEdit = z.strictObject({
+  name: z.string().trim().min(1).max(80),
+  url: httpsUrl,
+  enabled: z.boolean(),
+});

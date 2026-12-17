@@ -14,6 +14,8 @@ import {
   actualBills,
   importConflicts,
   qualityIssues,
+  rateSources,
+  rateTemplateVersions,
   rawRows,
   readingOverrides,
   readings,
@@ -170,6 +172,15 @@ function editedDeliveryRows(ctx: OpsContext) {
   return getSetting(ctx.handle.db, "delivery.rates").filter((r) => !seeds.has(JSON.stringify(r)));
 }
 
+/** Rate sources someone added or edited (the seeds are written by "seed"). */
+function editedRateSources(ctx: OpsContext) {
+  return ctx.handle.db
+    .select()
+    .from(rateSources)
+    .all()
+    .filter((r) => r.updatedBy !== "seed");
+}
+
 const ALWAYS_SHOWN: SettingKey[] = [
   "coach.gapEstimation",
   "coach.fixedCharge",
@@ -193,6 +204,8 @@ export function clearDataPreview(ctx: OpsContext) {
     });
   for (const r of editedDeliveryRows(ctx))
     kept.push({ label: `Delivery rates ${r.rateClass} from ${r.effectiveFrom}`, value: "edited" });
+  for (const r of editedRateSources(ctx))
+    kept.push({ label: `Rate source “${r.name}”`, value: `template v${r.version}` });
   kept.push({ label: "Users", value: String(countOf(ctx, "users")) });
   kept.push({ label: "Audit log", value: `${countOf(ctx, "audit_log")} entries` });
   return { deleted: dataCounts(ctx), kept };
@@ -214,6 +227,12 @@ export function resetAllPreview(ctx: OpsContext) {
       label: `Tariff ${r.plan.toUpperCase()} from ${r.effectiveFrom}`,
       current: `edited by ${r.updatedBy}`,
       default: "published seed",
+    });
+  for (const r of editedRateSources(ctx))
+    reverted.push({
+      label: `Rate source “${r.name}”`,
+      current: `edited by ${r.updatedBy} (template v${r.version})`,
+      default: "the seed sources",
     });
   return {
     deleted: { ...dataCounts(ctx), sensors: countOf(ctx, "sensors") },
@@ -266,6 +285,8 @@ export function resetAll(ctx: OpsContext, confirm: string, audit: AuditCtx) {
   db.transaction((tx) => {
     tx.delete(settings).run();
     tx.delete(tariffPrices).run();
+    tx.delete(rateTemplateVersions).run();
+    tx.delete(rateSources).run();
   });
   ensureTariffSeeds(db);
   const result = {

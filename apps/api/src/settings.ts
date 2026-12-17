@@ -22,6 +22,7 @@ import { asc, eq } from "drizzle-orm";
 import { type Actor, writeAudit } from "./audit.ts";
 import type { Db } from "./db/index.ts";
 import { settings, tariffPrices } from "./db/schema.ts";
+import { ensureRateSourceSeeds } from "./rates/seed.ts";
 
 /** Built-in defaults: the core seeds, or plain app defaults (instance name, backups). */
 export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValue<K> } = {
@@ -127,8 +128,10 @@ export function putSetting(
 
 export type TariffPriceRow = typeof tariffPrices.$inferSelect;
 
-/** First start: copy the §5.1 seeds into the editable table (audited as the system). */
+/** First start: copy the §5.1 seeds into the editable table (audited as the system), and the
+ * rate sources (§4.15). */
 export function ensureTariffSeeds(db: Db): void {
+  ensureRateSourceSeeds(db);
   const any = db.select({ id: tariffPrices.id }).from(tariffPrices).limit(1).get();
   if (any) return;
   const now = new Date().toISOString();

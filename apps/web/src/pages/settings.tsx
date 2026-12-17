@@ -6,6 +6,7 @@ import { DeliverySettings } from "@/components/settings/delivery";
 import { GeneralSettings, SensorSettings } from "@/components/settings/general";
 import { HolidaySettings } from "@/components/settings/holidays";
 import { MaintenanceSettings, RebuildCard } from "@/components/settings/maintenance";
+import { RateSourceSettings } from "@/components/settings/rate-sources";
 import { TariffSettings } from "@/components/settings/tariffs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -16,6 +17,7 @@ export const SETTINGS_TABS = [
   { id: "sensors", label: "Sensors" },
   { id: "tariffs", label: "Tariffs" },
   { id: "delivery", label: "Delivery rates" },
+  { id: "rates", label: "Rate sources" },
   { id: "holidays", label: "Holidays" },
   { id: "backups", label: "Backups & maintenance" },
 ] as const;
@@ -25,9 +27,10 @@ export function SettingsPage() {
   const navigate = useNavigate({ from: "/settings" });
   const role = useRole();
   // Viewers read settings; editors get Maintenance with Rebuild only; admins see everything.
-  const tabs = SETTINGS_TABS.filter((t) => t.id !== "backups" || role !== "viewer").map((t) =>
-    t.id === "backups" && role === "editor" ? { ...t, label: "Maintenance" } : t,
-  );
+  // Rate sources (§4.15) fetch the web on a click: admins only.
+  const tabs = SETTINGS_TABS.filter(
+    (t) => (t.id !== "backups" || role !== "viewer") && (t.id !== "rates" || role === "admin"),
+  ).map((t) => (t.id === "backups" && role === "editor" ? { ...t, label: "Maintenance" } : t));
   const readOnly = role === "viewer";
   return (
     <>
@@ -55,6 +58,7 @@ export function SettingsPage() {
             {tab === "sensors" ? <SensorSettings /> : null}
             {tab === "tariffs" ? <TariffSettings /> : null}
             {tab === "delivery" ? <DeliverySettings /> : null}
+            {tab === "rates" && role === "admin" ? <RateSourceSettings /> : null}
             {tab === "holidays" ? <HolidaySettings /> : null}
             {tab === "backups" && role === "admin" ? <MaintenanceSettings /> : null}
             {tab === "backups" && role === "editor" ? <RebuildCard /> : null}

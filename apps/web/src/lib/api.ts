@@ -17,6 +17,9 @@ import type {
   PlanComparison,
   Provenance,
   QualityClass,
+  RateChange,
+  RateTemplate,
+  ValueCheck,
 } from "@coachpotato/core";
 
 export type { CostRow, DeliveryRateRow, MovedFigure, Provenance };
@@ -93,6 +96,7 @@ export const api = {
   post: <T>(url: string, body?: unknown) => request<T>("POST", url, body),
   patch: <T>(url: string, body?: unknown) => request<T>("PATCH", url, body),
   put: <T>(url: string, body?: unknown) => request<T>("PUT", url, body),
+  del: <T>(url: string) => request<T>("DELETE", url),
   upload: <T>(url: string, file: File) => {
     const fd = new FormData();
     fd.append("file", file);
@@ -543,4 +547,44 @@ export interface CleanSlateResult {
   deleted: DataCounts;
   kept: KeptItem[];
   reverted?: RevertItem[];
+}
+
+// ── Rate sources (SPEC §4.15) ──────────────────────────────────────────────────────────────
+
+export type { RateChange, RateTemplate, ValueCheck };
+
+export interface RateSourceView {
+  id: number;
+  name: string;
+  url: string;
+  enabled: boolean;
+  version: number;
+  template: RateTemplate;
+  versions: {
+    version: number;
+    savedAt: string;
+    savedBy: string;
+    note: string | null;
+    template: RateTemplate;
+  }[];
+  updatedAt: string;
+  updatedBy: string;
+}
+
+/** One source's fetch + parse (Test and Check). */
+export interface RateRun {
+  sourceId: number | null;
+  name: string;
+  url: string;
+  fetchedUrl: string | null;
+  ok: boolean;
+  error: string | null;
+  parse: { ok: boolean; checks: ValueCheck[]; errors: string[] } | null;
+  changes: RateChange[];
+}
+
+export interface RateCheck {
+  checkId: string;
+  checkedOn: string;
+  sources: (RateRun & { hasChanges: boolean })[];
 }

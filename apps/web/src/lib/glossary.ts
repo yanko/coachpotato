@@ -350,6 +350,27 @@ export const GLOSSARY = {
       "Measured: from the clamp. Estimated: from published prices and rates, or a gap fill. Billed: from a Hydro One bill and the meter's own hourly prices.",
     long: "A row that mixes billed and estimated hours is Estimated; its tooltip gives the billed share. Imports list every month whose figures moved, and why.",
   },
+  rateSources: {
+    group: "Costs and plans",
+    term: "Rate sources",
+    short:
+      "The official pages Coach Potato may read published prices and delivery rates from: by default the OEB's electricity-prices page and Hydro One's rates page.",
+    long: "Nothing is fetched until an admin clicks Check for rate updates or Test, and only these addresses (https, public) are fetched. No cookies, account details or anything about you is sent.",
+  },
+  rateTemplate: {
+    group: "Costs and plans",
+    term: "Rate template",
+    short:
+      "A JSON description of where a page keeps its rates: which table or text, which row and column, the unit, the effective date and a sane range for each value.",
+    long: "It is read as data, never run as code. Each save is a new numbered version; load an old one and save it to go back. docs/RATE-TEMPLATES.md describes the format.",
+  },
+  rateCheck: {
+    group: "Costs and plans",
+    term: "Check for rate updates",
+    short:
+      "Fetches every enabled source and compares what it finds with the stored dated tables. Nothing changes until you apply it.",
+    long: "A source that doesn't parse completely, or has a value outside its range, is reported and contributes nothing. Applied rows are marked verified and name the page and the check date. The check and the approval are both in the audit log.",
+  },
   deliveryRates: {
     group: "Costs and plans",
     term: "Delivery rates",

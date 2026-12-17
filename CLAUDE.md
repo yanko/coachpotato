@@ -46,6 +46,8 @@ pnpm coachpotato backup  # CLI: backup | restore <zip> | rebuild | reset-admin-p
 docker buildx build --platform linux/amd64 --load -t coachpotato:dev .   # production image
 node scripts/ops6.mjs --image coachpotato:dev --harness chroot          # AVX2-free gate (SPEC OPS-6)
 node scripts/lan-smoke.mjs --url http://<lan-ip>:<port>                 # UI over a non-localhost address (fresh instance)
+node scripts/rate-check.mjs                # seed rate templates vs the live pages (monthly in CI)
+node scripts/rate-template.mjs inspect <url|file>   # tables + text above, to write a rate template
 node scripts/release.mjs prepare <x.y.z>   # release branch: bump + CHANGELOG + commit (then PR)
 node scripts/release.mjs tag <x.y.z>       # after the merge: tag the merged commit; never pushes
 ```

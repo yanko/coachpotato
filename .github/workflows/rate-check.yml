@@ -1,0 +1,59 @@
+name: Rate check
+
+# SPEC §4.15 RS-6: monthly, the seed rate templates run against the live OEB and Hydro One pages.
+# A page that no longer parses, or rates that differ from the shipped seeds, opens an issue (or
+# comments on the open one).
+on:
+  schedule:
+    - cron: "17 11 3 * *" # the 3rd of each month, 11:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rate-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Seed templates vs live pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run the seed templates
+        id: run
+        run: |
+          set +e
+          node scripts/rate-check.mjs --report rate-report.md
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          cat rate-report.md >> "$GITHUB_STEP_SUMMARY"
+          # 1 = parse failure, 2 = rates changed: both reported as an issue below.
+          [ "$code" -le 2 ] || exit "$code"
+      - name: Open or update the issue
+        if: steps.run.outputs.code != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.run.outputs.code }}
+        run: |
+          if [ "$CODE" = "1" ]; then title="Rate check: a rate page no longer parses"; else title="Rate check: published rates changed"; fi
+          gh label create rate-check --color FBCA04 --description "Monthly rate-page check (SPEC §4.15)" --force
+          existing=$(gh issue list --label rate-check --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file rate-report.md
+          else
+            gh issue create --title "$title" --label rate-check --body-file rate-report.md
+          fi

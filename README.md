@@ -75,7 +75,7 @@ Everything else (prices, holidays, delivery rates, voltage, calibration, clock m
 
 ## Privacy
 
-Everything stays on your machine: the database, the raw files and the backups live in `CONFIG_DIR`. Coach Potato makes no outbound requests; there is no telemetry or analytics. The Green Button customer-information file (name, address, account) is refused on import and never stored.
+Everything stays on your machine: the database, the raw files and the backups live in `CONFIG_DIR`. Coach Potato makes outbound requests only when an admin clicks **Check for rate updates** or **Test** (Settings → Rate sources), and only to the sources listed there (by default the OEB and Hydro One rate pages); nothing about you is sent. There is no telemetry or analytics. The Green Button customer-information file (name, address, account) is refused on import and never stored.
 
 Hydro One auto-sync is **not** part of this release. If it is added later it will be off by default, admin-only, and shown with a plain warning that it logs in with your own credentials and that automated access may be against Hydro One's terms of use. Manual Green Button download stays the supported path.
 

@@ -175,6 +175,10 @@ describe("AUTH-3 migration 0004 on a v0.1.x database", () => {
       "password_resets",
       "password_resets_token_hash_unique",
       "password_resets_user_idx",
+      // Migration 0005 (v0.6.0, rate sources) runs too: new tables only.
+      "rate_sources",
+      "rate_template_versions",
+      "rate_template_versions_source_idx",
     ]);
     expect(db.$client.prepare("SELECT username, role FROM users").all()).toEqual([
       { username: "admin", role: "admin" },

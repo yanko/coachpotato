@@ -197,6 +197,27 @@ erDiagram
     text imported_at
     text imported_by
   }
+  statements {
+    integer id PK
+    text status
+    text kind
+    text period_from
+    text period_to
+    text fixed_charge_json
+    text number
+    text issue_date
+    text due_date
+    text snapshot_json
+    blob pdf_blob
+    text pdf_sha256
+    text void_reason
+    text voided_at
+    integer reissue_of_id
+    text created_at
+    text created_by
+    text updated_at
+    text updated_by
+  }
   tariff_prices {
     integer id PK
     text plan
@@ -451,6 +472,33 @@ Every imported file, one row each; the file itself is archived under CONFIG_DIR.
 - `import_order` integer, not null, unique — Import sequence; a later file wins a tie between non-dropout values.
 - `imported_at` text, not null — When it was imported.
 - `imported_by` text, not null — Who imported it: a username, or `inbox` for the inbox watcher.
+
+## statements
+
+Tenant statements (SPEC §4.16): drafts store parameters; issued rows freeze the document snapshot, PDF bytes and SHA-256. Issued / void rows are immutable (DB triggers).
+
+- `id` integer, primary key — Row id of statements.
+- `status` text, not null, one of draft | issued | void — draft | issued | void
+- `kind` text, not null, one of month | bill | custom — Calendar month, Hydro One bill period, or custom range.
+- `period_from` text, not null — Inclusive local start date (`YYYY-MM-DD`).
+- `period_to` text, not null — Inclusive local end date (`YYYY-MM-DD`).
+- `fixed_charge_json` text — Optional fixed-charge override for this statement (`CoachFixedCharge` JSON); null means use the coach.fixedCharge setting at preview/issue time.
+- `number` text — Issued number (`CP-2026-001`); null while draft.
+- `issue_date` text — Issue date in America/Toronto (`YYYY-MM-DD`); null while draft.
+- `due_date` text — Due date (issue + statements.dueDays); null while draft.
+- `snapshot_json` text — Frozen StatementDoc JSON at issue; null while draft.
+- `pdf_blob` blob — Issued PDF bytes; null while draft.
+- `pdf_sha256` text — SHA-256 hex of pdf_blob at issue; null while draft.
+- `void_reason` text — Why it was voided; null unless void.
+- `voided_at` text — When it was voided (UTC); null unless void.
+- `reissue_of_id` integer — The voided statement this draft / re-issue came from.
+- `created_at` text, not null — When it was created (UTC, ISO 8601).
+- `created_by` text, not null
+- `updated_at` text, not null — When it was last changed (UTC, ISO 8601).
+- `updated_by` text, not null — Who last changed it (a username, or seed/system).
+- Unique index `statements_number_idx` on (number)
+- Index `statements_period_idx` on (period_from, period_to)
+- Index `statements_status_idx` on (status)
 
 ## tariff_prices
 

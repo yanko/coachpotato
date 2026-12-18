@@ -30,6 +30,11 @@
       "tag": "0005_sturdy_quicksilver",
       "when": 1797536072925,
       "sha256": "254571b7c2785128bb05bf497866e4b0c44bcbd86ead8e6c1fce6c9e7176dad5"
+    },
+    {
+      "tag": "0006_high_blade",
+      "when": 1797566704033,
+      "sha256": "b1c5d44a33702d0737e50cdd220d1cb78a667a9152aad0ac0423391a5223d2ba"
     }
   ]
 }

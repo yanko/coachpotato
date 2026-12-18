@@ -17,7 +17,12 @@ import {
   TOU_PERIODS,
   ULO_PERIODS,
 } from "@coachpotato/core";
-import { SETTINGS, type SettingKey, type SettingValue } from "@coachpotato/schema";
+import {
+  isStatementsPersonalKey,
+  SETTINGS,
+  type SettingKey,
+  type SettingValue,
+} from "@coachpotato/schema";
 import { asc, eq } from "drizzle-orm";
 import { type Actor, writeAudit } from "./audit.ts";
 import type { Db } from "./db/index.ts";
@@ -48,7 +53,24 @@ export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValue<K> } = {
   "backup.keep": 7,
   "logs.retentionDays": 14,
   "logs.maxMb": 50,
+  "statements.issuerName": "",
+  "statements.issuerAddress": "",
+  "statements.issuerContact": "",
+  "statements.tenantName": "",
+  "statements.tenantUnit": "",
+  "statements.tenantAddress": "",
+  "statements.dueDays": 14,
+  "statements.payment": "",
+  "statements.basis":
+    "Coach-house share of the household's Hydro One bills, measured by the in-house energy monitor, per our lease",
+  "statements.hstMode": "pass_through",
+  "statements.hstNumber": "",
+  "statements.prefix": "CP",
 };
+
+/** TS-10: personal statement settings audit the field name only, never the value. */
+const redactSetting = (key: SettingKey, value: unknown): unknown =>
+  isStatementsPersonalKey(key) ? { set: value !== "" && value != null } : value;
 
 export function getSetting<K extends SettingKey>(db: Db, key: K): SettingValue<K> {
   const row = db.select().from(settings).where(eq(settings.key, key)).get();
@@ -116,8 +138,8 @@ export function putSetting(
       action: value === null ? "setting.reset" : "setting.update",
       entityType: "setting",
       entityId: key,
-      before,
-      after,
+      before: redactSetting(key, before),
+      after: redactSetting(key, after),
     });
   });
   return after;

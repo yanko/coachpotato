@@ -22,12 +22,27 @@ export function allocateCents(
     .sort((a, b) => b.r - a.r || a.i - b.i)
     .map((x) => x.i);
   let left = totalCents - out.reduce((s, v) => s + v, 0);
-  for (let k = 0; left > 0; k++, left--) out[order[k % n] as number] += 1;
-  for (let k = 0; left < 0; k++, left++) out[order[n - 1 - (k % n)] as number] -= 1;
+  for (let k = 0; left > 0; k++, left--) {
+    const i = order[k % n];
+    if (i !== undefined) out[i] = (out[i] ?? 0) + 1;
+  }
+  for (let k = 0; left < 0; k++, left++) {
+    const i = order[n - 1 - (k % n)];
+    if (i !== undefined) out[i] = (out[i] ?? 0) - 1;
+  }
   return out;
 }
 
-export const LINE_KEYS = ["off", "mid", "on", "delivery", "regulatory", "oer", "hst", "fixed"] as const;
+export const LINE_KEYS = [
+  "off",
+  "mid",
+  "on",
+  "delivery",
+  "regulatory",
+  "oer",
+  "hst",
+  "fixed",
+] as const;
 export type LineKey = (typeof LINE_KEYS)[number];
 export type LineValues = Record<LineKey, number>;
 

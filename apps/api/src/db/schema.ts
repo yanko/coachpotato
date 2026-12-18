@@ -5,6 +5,7 @@
  * UTC instant for Green Button. `source` records which kind of file supplied the winning value.
  */
 import {
+  blob,
   index,
   integer,
   primaryKey,
@@ -466,4 +467,55 @@ export const rateTemplateVersions = sqliteTable(
     note: text("note"),
   },
   (t) => [uniqueIndex("rate_template_versions_source_idx").on(t.sourceId, t.version)],
+);
+
+/**
+ * Tenant statements (SPEC §4.16): drafts store parameters; issued rows freeze the document
+ * snapshot, PDF bytes and SHA-256. Issued / void rows are immutable (DB triggers).
+ */
+export const statements = sqliteTable(
+  "statements",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    /** draft | issued | void */
+    status: text("status", { enum: ["draft", "issued", "void"] }).notNull(),
+    /** Calendar month, Hydro One bill period, or custom range. */
+    kind: text("kind", { enum: ["month", "bill", "custom"] }).notNull(),
+    /** Inclusive local start date (`YYYY-MM-DD`). */
+    periodFrom: text("period_from").notNull(),
+    /** Inclusive local end date (`YYYY-MM-DD`). */
+    periodTo: text("period_to").notNull(),
+    /**
+     * Optional fixed-charge override for this statement (`CoachFixedCharge` JSON); null means
+     * use the coach.fixedCharge setting at preview/issue time.
+     */
+    fixedChargeJson: text("fixed_charge_json"),
+    /** Issued number (`CP-2026-001`); null while draft. */
+    number: text("number"),
+    /** Issue date in America/Toronto (`YYYY-MM-DD`); null while draft. */
+    issueDate: text("issue_date"),
+    /** Due date (issue + statements.dueDays); null while draft. */
+    dueDate: text("due_date"),
+    /** Frozen StatementDoc JSON at issue; null while draft. */
+    snapshotJson: text("snapshot_json"),
+    /** Issued PDF bytes; null while draft. */
+    pdfBlob: blob("pdf_blob", { mode: "buffer" }),
+    /** SHA-256 hex of pdf_blob at issue; null while draft. */
+    pdfSha256: text("pdf_sha256"),
+    /** Why it was voided; null unless void. */
+    voidReason: text("void_reason"),
+    /** When it was voided (UTC); null unless void. */
+    voidedAt: text("voided_at"),
+    /** The voided statement this draft / re-issue came from. */
+    reissueOfId: integer("reissue_of_id"),
+    createdAt: text("created_at").notNull(),
+    createdBy: text("created_by").notNull(),
+    updatedAt: text("updated_at").notNull(),
+    updatedBy: text("updated_by").notNull(),
+  },
+  (t) => [
+    uniqueIndex("statements_number_idx").on(t.number),
+    index("statements_period_idx").on(t.periodFrom, t.periodTo),
+    index("statements_status_idx").on(t.status),
+  ],
 );

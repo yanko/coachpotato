@@ -6,6 +6,7 @@ import {
   ChevronsUpDown,
   Download,
   FileClock,
+  FileText,
   Gauge,
   HeartPulse,
   House,
@@ -94,6 +95,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: "/", label: "Dashboard", icon: Gauge },
       { to: "/coach", label: "Coach house", icon: House },
+      { to: "/statements", label: "Statements", icon: FileText },
     ],
   },
   {

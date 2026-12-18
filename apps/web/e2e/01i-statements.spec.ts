@@ -32,7 +32,7 @@ test.describe("tenant statements", () => {
       .click();
 
     await page.goto("/statements");
-    await expect(page.getByRole("heading", { name: "Statements" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Statements", exact: true })).toBeVisible();
 
     // Default period is last complete month; synthetic fixture covers 2026.
     await page.getByTestId("statement-create").click();

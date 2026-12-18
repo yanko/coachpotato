@@ -11,11 +11,11 @@ import {
 import {
   allocateCents,
   LINE_KEYS,
+  type LineValues,
   lineValues,
   nextSequence,
   statementNumber,
   trueUp,
-  type LineValues,
   zeroLines,
 } from "../src/statements/money.ts";
 import {
@@ -34,8 +34,7 @@ import {
 function row(partial: Partial<CostRow> & Pick<CostRow, "totalCad" | "byPeriod">): CostRow {
   const byPeriod = partial.byPeriod;
   const energyCad =
-    partial.energyCad ??
-    byPeriod.off.energyCad + byPeriod.mid.energyCad + byPeriod.on.energyCad;
+    partial.energyCad ?? byPeriod.off.energyCad + byPeriod.mid.energyCad + byPeriod.on.energyCad;
   const deliveryCad = partial.deliveryCad ?? 10;
   const regulatoryCad = partial.regulatoryCad ?? 2;
   const oerCad = partial.oerCad ?? -3;
@@ -86,7 +85,9 @@ describe("allocateCents", () => {
   it("makes lines add up exactly to the rounded total", () => {
     const values = [1.004, 2.004, 3.004];
     const cents = allocateCents(values);
-    expect(cents.reduce((s, c) => s + c, 0)).toBe(Math.round(values.reduce((s, v) => s + v, 0) * 100));
+    expect(cents.reduce((s, c) => s + c, 0)).toBe(
+      Math.round(values.reduce((s, v) => s + v, 0) * 100),
+    );
     // Floors 100/200/300; one leftover cent goes to the first tied remainder (index 0).
     expect(cents).toEqual([101, 200, 300]);
   });
@@ -220,12 +221,12 @@ describe("periods", () => {
       from: "2026-10-31",
       to: "2026-11-09",
     });
-    expect(overlaps({ from: "2026-11-01", to: "2026-11-30" }, { from: "2026-11-15", to: "2026-12-01" })).toBe(
-      true,
-    );
-    expect(overlaps({ from: "2026-11-01", to: "2026-11-30" }, { from: "2026-12-01", to: "2026-12-31" })).toBe(
-      false,
-    );
+    expect(
+      overlaps({ from: "2026-11-01", to: "2026-11-30" }, { from: "2026-11-15", to: "2026-12-01" }),
+    ).toBe(true);
+    expect(
+      overlaps({ from: "2026-11-01", to: "2026-11-30" }, { from: "2026-12-01", to: "2026-12-31" }),
+    ).toBe(false);
   });
 
   it("labels periods and lists 13 months ending with the statement month", () => {
@@ -263,7 +264,8 @@ describe("buildStatementDoc", () => {
       period: monthRange("2026-11"),
       issuer: { name: "Sample Landlord", address: "1 Main St", contact: "landlord@example.test" },
       tenant: { name: "Sample Tenant", unit: "Coach house", address: "1 Main St" },
-      basis: "Coach-house share of the household's Hydro One bills, measured by the in-house energy monitor, per our lease",
+      basis:
+        "Coach-house share of the household's Hydro One bills, measured by the in-house energy monitor, per our lease",
       payment: "E-transfer to landlord@example.test",
       hst: { mode: "pass_through", number: null },
       fixedCharge: fixed,
@@ -339,16 +341,15 @@ describe("buildStatementDoc", () => {
       },
     );
     expect(adj).not.toBeNull();
-    const doc = buildStatementDoc(input({ adjustments: [adj!] }));
+    if (!adj) throw new Error("expected adjustment");
+    const doc = buildStatementDoc(input({ adjustments: [adj] }));
     expect(doc.adjustments).toHaveLength(1);
     expect(doc.adjustments[0]?.title).toContain("estimated → billed");
-    expect(doc.totalCents).toBe(doc.chargesCents + (adj?.cents ?? 0));
+    expect(doc.totalCents).toBe(doc.chargesCents + adj.cents);
   });
 
   it("labels HST as charged when the landlord is registered", () => {
-    const doc = buildStatementDoc(
-      input({ hst: { mode: "charged", number: "123456789RT0001" } }),
-    );
+    const doc = buildStatementDoc(input({ hst: { mode: "charged", number: "123456789RT0001" } }));
     const hst = doc.lines.find((l) => l.key === "hst");
     expect(hst?.label).toContain("HST");
     expect(hst?.label).toContain("123456789RT0001");

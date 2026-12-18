@@ -9,6 +9,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { clockLabel, clockOf } from "@coachpotato/core";
 import { SensorSettings, type SettingKey } from "@coachpotato/schema";
+import { eq } from "drizzle-orm";
 import { writeAudit } from "../audit.ts";
 import {
   actualBills,
@@ -22,6 +23,7 @@ import {
   sensors,
   settings,
   sourceFiles,
+  statements,
   tariffPrices,
 } from "../db/schema.ts";
 import { sensorSettings } from "../ingest/derive.ts";
@@ -57,6 +59,18 @@ const LABELS: Record<SettingKey, string> = {
   "backup.keep": "Backups kept",
   "logs.retentionDays": "Log retention",
   "logs.maxMb": "Log size limit",
+  "statements.issuerName": "Statement issuer name",
+  "statements.issuerAddress": "Statement issuer address",
+  "statements.issuerContact": "Statement issuer contact",
+  "statements.tenantName": "Statement tenant name",
+  "statements.tenantUnit": "Statement tenant unit",
+  "statements.tenantAddress": "Statement tenant address",
+  "statements.dueDays": "Statement due days",
+  "statements.payment": "Statement payment instructions",
+  "statements.basis": "Statement basis",
+  "statements.hstMode": "Statement HST mode",
+  "statements.hstNumber": "Statement HST number",
+  "statements.prefix": "Statement number prefix",
 };
 
 const FIXED: Record<string, string> = {
@@ -98,6 +112,19 @@ export function settingText(key: SettingKey, v: unknown): string {
       return `${String(v).padStart(2, "0")}:00`;
     case "plans.completeThreshold":
       return `${Math.round((v as number) * 100)} %`;
+    case "statements.dueDays":
+      return `${v} days`;
+    case "statements.hstMode":
+      return v === "charged" ? "Charged" : "Pass-through";
+    case "statements.issuerName":
+    case "statements.issuerAddress":
+    case "statements.issuerContact":
+    case "statements.tenantName":
+    case "statements.tenantUnit":
+    case "statements.tenantAddress":
+    case "statements.payment":
+    case "statements.hstNumber":
+      return v ? "set" : "not set";
     case "delivery.rates":
     case "tariff.oer":
     case "tariff.hst":
@@ -131,6 +158,11 @@ function dataCounts(ctx: OpsContext) {
     conflicts: countOf(ctx, "import_conflicts"),
     qualityIssues: countOf(ctx, "quality_issues"),
     overrides: countOf(ctx, "reading_overrides"),
+    statementDrafts: (
+      ctx.handle.db.$client
+        .prepare(`SELECT count(*) AS n FROM statements WHERE status = 'draft'`)
+        .get() as { n: number }
+    ).n,
   };
 }
 
@@ -207,6 +239,12 @@ export function clearDataPreview(ctx: OpsContext) {
     kept.push({ label: `Rate source “${r.name}”`, value: `template v${r.version}` });
   kept.push({ label: "Users", value: String(countOf(ctx, "users")) });
   kept.push({ label: "Audit log", value: `${countOf(ctx, "audit_log")} entries` });
+  const issued = (
+    ctx.handle.db.$client
+      .prepare(`SELECT count(*) AS n FROM statements WHERE status != 'draft'`)
+      .get() as { n: number }
+  ).n;
+  if (issued > 0) kept.push({ label: "Issued statements", value: String(issued) });
   return { deleted: dataCounts(ctx), kept };
 }
 
@@ -239,6 +277,14 @@ export function resetAllPreview(ctx: OpsContext) {
     kept: [
       { label: "Users", value: String(countOf(ctx, "users")) },
       { label: "Audit log", value: `${countOf(ctx, "audit_log")} entries` },
+      ...(() => {
+        const issued = (
+          ctx.handle.db.$client
+            .prepare(`SELECT count(*) AS n FROM statements WHERE status != 'draft'`)
+            .get() as { n: number }
+        ).n;
+        return issued > 0 ? [{ label: "Issued statements", value: String(issued) }] : [];
+      })(),
     ],
     instanceName: getSetting(db, "instance.name"),
   };
@@ -254,6 +300,8 @@ function wipeData(ctx: OpsContext, alsoSensors: boolean) {
     tx.delete(rawRows).run();
     tx.delete(actualBills).run();
     tx.delete(sourceFiles).run();
+    // TS-10: issued / void statements stay; drafts go with the data wipe.
+    tx.delete(statements).where(eq(statements.status, "draft")).run();
     if (alsoSensors) tx.delete(sensors).run();
   });
   // The archive of imported files goes too (the backup keeps a copy).

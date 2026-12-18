@@ -49,9 +49,15 @@ export function previousRange(
   r: DateRange,
   bills: readonly DateRange[] = [],
 ): DateRange {
-  if (kind === "month") return monthRange(Temporal.PlainYearMonth.from(r.from.slice(0, 7)).subtract({ months: 1 }).toString());
+  if (kind === "month")
+    return monthRange(
+      Temporal.PlainYearMonth.from(r.from.slice(0, 7)).subtract({ months: 1 }).toString(),
+    );
   if (kind === "bill") {
-    const prior = [...bills].filter((b) => b.to < r.from).sort((a, b) => a.from.localeCompare(b.from)).at(-1);
+    const prior = [...bills]
+      .filter((b) => b.to < r.from)
+      .sort((a, b) => a.from.localeCompare(b.from))
+      .at(-1);
     if (prior) return prior;
   }
   const n = daysIn(r);

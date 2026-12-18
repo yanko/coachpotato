@@ -125,6 +125,7 @@ describe("EFC-11 clean slates", () => {
       conflicts: 0,
       qualityIssues: 0,
       overrides: 0,
+      statementDrafts: 0,
     });
     // Settings and the sensor (with its clock) stay; a re-import uses them.
     const set = (await get("/api/settings")).settings;

@@ -38,9 +38,15 @@ const json = execFileSync("pnpm", ["-r", "licenses", "list", "--json", "--prod"]
 });
 const byLicence = JSON.parse(json);
 
+// Optional native binaries differ by OS/CPU (darwin-arm64 vs linux-x64-gnu, …). Listing them
+// would make --check fail across Mac and CI; the portable wrapper package stays listed.
+const PLATFORM_PKG =
+  /-(darwin|linux|win32|android|freebsd|openbsd)-(x64|arm64|arm|ia32|ppc64|s390x)(-[a-z0-9]+)?$/i;
+
 const rows = [];
 for (const [licence, pkgs] of Object.entries(byLicence)) {
   for (const p of pkgs) {
+    if (PLATFORM_PKG.test(p.name)) continue;
     for (const [i, v] of p.versions.entries()) {
       rows.push({ name: p.name, version: v, licence, path: p.paths?.[i] ?? p.paths?.[0] });
     }

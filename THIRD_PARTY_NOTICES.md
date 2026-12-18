@@ -6,7 +6,7 @@ dependency tree; development-only tools (build, test, lint) are not distributed 
 
 ## Licence compatibility
 
-- 293 production packages. 293 are under licences that permit use in an MIT project: (MIT AND Zlib), (MIT OR GPL-3.0-or-later), 0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, ISC, MIT, Unlicense.
+- 292 production packages. 292 are under licences that permit use in an MIT project: (MIT AND Zlib), (MIT OR GPL-3.0-or-later), 0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, ISC, MIT, Unlicense.
 - `jszip@3.10.2` is dual-licensed `(MIT OR GPL-3.0-or-later)`; Coach Potato uses it under **MIT**.
 
 ## Apache-2.0 packages: NOTICE and LICENSE
@@ -1506,7 +1506,6 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 | @isaacs/nonrecursive-glob-match | 1.1.0 | BlueOak-1.0.0 |
 | @lukeed/ms | 2.0.2 | MIT |
 | @napi-rs/canvas | 1.2.1 | MIT |
-| @napi-rs/canvas-darwin-arm64 | 1.2.1 | MIT |
 | @noble/ciphers | 2.5.0 | MIT |
 | @noble/hashes | 2.5.0 | MIT |
 | @nodable/entities | 3.1.0 | MIT |

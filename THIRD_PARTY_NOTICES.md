@@ -6,7 +6,7 @@ dependency tree; development-only tools (build, test, lint) are not distributed 
 
 ## Licence compatibility
 
-- 276 production packages. 276 are under licences that permit use in an MIT project: (MIT AND Zlib), (MIT OR GPL-3.0-or-later), 0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, ISC, MIT, Unlicense.
+- 293 production packages. 293 are under licences that permit use in an MIT project: (MIT AND Zlib), (MIT OR GPL-3.0-or-later), 0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, ISC, MIT, Unlicense.
 - `jszip@3.10.2` is dual-licensed `(MIT OR GPL-3.0-or-later)`; Coach Potato uses it under **MIT**.
 
 ## Apache-2.0 packages: NOTICE and LICENSE
@@ -1505,7 +1505,12 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 | @floating-ui/utils | 0.2.12 | MIT |
 | @isaacs/nonrecursive-glob-match | 1.1.0 | BlueOak-1.0.0 |
 | @lukeed/ms | 2.0.2 | MIT |
+| @napi-rs/canvas | 1.2.1 | MIT |
+| @napi-rs/canvas-darwin-arm64 | 1.2.1 | MIT |
+| @noble/ciphers | 2.5.0 | MIT |
+| @noble/hashes | 2.5.0 | MIT |
 | @nodable/entities | 3.1.0 | MIT |
+| @pdfmake/svg-to-pdfkit | 0.2.0 | MIT |
 | @pinojs/redact | 0.4.0 | MIT |
 | @radix-ui/react-accessible-icon | 1.2.3 | MIT |
 | @radix-ui/react-accordion | 1.3.4 | MIT |
@@ -1593,6 +1598,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 | boolbase | 2.0.0 | ISC |
 | brace-expansion | 2.1.8 | MIT |
 | brace-expansion | 5.1.4 | MIT |
+| brotli | 2.2.0 | MIT |
 | buffer | 5.7.1 | MIT |
 | buffer-crc32 | 0.2.13 | MIT |
 | class-variance-authority | 0.7.1 | Apache-2.0 |
@@ -1611,6 +1617,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 | depd | 2.0.0 | MIT |
 | dequal | 2.0.3 | MIT |
 | detect-node-es | 1.1.0 | MIT |
+| dfa | 2.0.0 | MIT |
 | dom-serializer | 3.2.0 | MIT |
 | domelementtype | 3.0.0 | BSD-2-Clause |
 | domhandler | 6.0.1 | BSD-2-Clause |
@@ -1638,6 +1645,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 | fastq | 1.20.3 | ISC |
 | fflate | 0.8.4 | MIT |
 | find-my-way | 9.10.2 | MIT |
+| fontkit | 3.1.1 | MIT |
 | fs-constants | 1.0.0 | MIT |
 | fs-extra | 11.3.1 | MIT |
 | get-nonce | 1.0.1 | MIT |
@@ -1661,6 +1669,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 | lazystream | 1.0.1 | MIT |
 | lie | 3.3.0 | MIT |
 | light-my-request | 6.8.4 | BSD-3-Clause |
+| linebreak | 2.2.0 | MIT |
 | lodash.defaults | 4.2.0 | MIT |
 | lodash.difference | 4.5.0 | MIT |
 | lodash.escaperegexp | 4.1.2 | MIT |
@@ -1692,9 +1701,12 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 | pako | 1.0.11 | (MIT AND Zlib) |
 | path-expression-matcher | 1.6.2 | MIT |
 | path-scurry | 3.0.3 | BlueOak-1.0.0 |
+| pdfkit | 0.21.0 | MIT |
+| pdfmake | 0.3.16 | MIT |
 | pino | 10.4.0 | MIT |
 | pino-abstract-transport | 3.0.0 | MIT |
 | pino-std-serializers | 7.1.0 | MIT |
+| png-js | 3.0.0 | MIT |
 | process-nextick-args | 2.0.1 | MIT |
 | process-warning | 5.1.1 | MIT |
 | quick-format-unescaped | 4.0.4 | MIT |
@@ -1709,6 +1721,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 | readdir-glob | 1.1.3 | Apache-2.0 |
 | real-require | 1.0.0 | MIT |
 | require-from-string | 2.0.2 | MIT |
+| restructure | 3.0.2 | MIT |
 | ret | 0.5.1 | MIT |
 | reusify | 1.1.0 | MIT |
 | rfdc | 1.4.1 | MIT |
@@ -1716,6 +1729,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 | safe-buffer | 5.2.1 | MIT |
 | safe-regex2 | 5.1.2 | MIT |
 | safe-stable-stringify | 2.5.0 | MIT |
+| sax | 1.8.1 | BlueOak-1.0.0 |
 | saxes | 5.0.1 | ISC |
 | scheduler | 0.28.0 | MIT |
 | secure-json-parse | 4.1.1 | BSD-3-Clause |
@@ -1740,6 +1754,8 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 | toidentifier | 1.0.1 | MIT |
 | tslib | 2.3.0 | 0BSD |
 | tslib | 2.9.1 | 0BSD |
+| unicode-properties | 2.0.2 | MIT |
+| unicode-trie | 3.0.0 | MIT |
 | universalify | 2.0.1 | MIT |
 | unpdf | 3.1.0 | MIT |
 | unzipper | 0.12.5 | MIT |
@@ -1751,6 +1767,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 | wrappy | 1.0.2 | ISC |
 | xml-naming | 0.3.1 | MIT |
 | xmlchars | 2.2.0 | MIT |
+| xmldoc | 2.0.3 | MIT |
 | yaml | 2.9.1 | ISC |
 | zip-stream | 4.1.1 | MIT |
 | zod | 4.6.7 | MIT |

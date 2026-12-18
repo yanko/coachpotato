@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+- **Tenant statements** (SPEC §4.16): numbered coach-house PDFs for the tenant (draft → preview → issue → download; void and re-issue). Figures match the Coach house page to the cent; true-up adjustments when earlier statements settle; Settings → Statements for issuer/tenant details (never logged); issued snapshots are immutable.
+
 ### Planned
 - Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 

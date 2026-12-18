@@ -31,6 +31,11 @@ export interface CoachQuery {
   to?: string;
   /** Override the `coach.gapEstimation` setting. */
   estimate?: boolean;
+  /** Override the `coach.fixedCharge` setting (tenant statements, TS-6). */
+  fixedCharge?: {
+    mode: "not_included" | "kwh_share" | "half" | "fixed_percent" | "none";
+    percent?: number | null;
+  };
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -125,7 +130,7 @@ export function coachReport(db: Db, q: CoachQuery = {}) {
     Number(last?.slice(0, 4) ?? new Date().getFullYear()) + 1,
   ];
   const plan = getSetting(db, "account.plan");
-  const fixedCharge = getSetting(db, "coach.fixedCharge");
+  const fixedCharge = q.fixedCharge ?? getSetting(db, "coach.fixedCharge");
   const by = q.by === "bill" && bills.length ? "bill" : "month";
   const cost = t.costOptions(years);
   const statement = costStatement(hours, {

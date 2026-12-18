@@ -1,0 +1,358 @@
+/**
+ * Tenant statements (SPEC §4.16): cents allocation, periods, true-up and the document model.
+ */
+import { describe, expect, it } from "vitest";
+import type { CostRow } from "../src/analytics/statement.ts";
+import {
+  buildStatementDoc,
+  type FixedChargeChoice,
+  type StatementInput,
+} from "../src/statements/doc.ts";
+import {
+  allocateCents,
+  LINE_KEYS,
+  type LineValues,
+  lineValues,
+  nextSequence,
+  statementNumber,
+  trueUp,
+  zeroLines,
+} from "../src/statements/money.ts";
+import {
+  daysIn,
+  fmtDate,
+  lastCompleteMonth,
+  lastYearRange,
+  monthRange,
+  monthsEnding,
+  overlaps,
+  periodLabel,
+  previousRange,
+} from "../src/statements/periods.ts";
+
+/** Minimal coach total row for document / money tests. */
+function row(partial: Partial<CostRow> & Pick<CostRow, "totalCad" | "byPeriod">): CostRow {
+  const byPeriod = partial.byPeriod;
+  const energyCad =
+    partial.energyCad ?? byPeriod.off.energyCad + byPeriod.mid.energyCad + byPeriod.on.energyCad;
+  const deliveryCad = partial.deliveryCad ?? 10;
+  const regulatoryCad = partial.regulatoryCad ?? 2;
+  const oerCad = partial.oerCad ?? -3;
+  const hstCad = partial.hstCad ?? 1.17;
+  const fixedChargeCad = partial.fixedChargeCad ?? null;
+  const subtotalCad = energyCad + deliveryCad + regulatoryCad;
+  return {
+    key: "total",
+    from: "2026-11-01",
+    to: "2026-11-30",
+    days: 30,
+    hours: 720,
+    measuredHours: 720,
+    coverage: 1,
+    kwhProvenance: "measured",
+    costProvenance: partial.costProvenance ?? "billed",
+    billedShare: partial.billedShare ?? 1,
+    kwh: partial.kwh ?? 100,
+    kwhBySource: partial.kwhBySource ?? { measured: 100, meter: 0, pattern: 0 },
+    byPeriod,
+    energyCad,
+    deliveryCad,
+    regulatoryCad,
+    subtotalCad,
+    oerCad,
+    hstCad,
+    usageAllInCad: subtotalCad + oerCad + hstCad,
+    estimateUsageAllInCad: subtotalCad + oerCad + hstCad,
+    billedMinusEstimateCad: 0,
+    methods: partial.methods ?? ["Bill 2026-11-01"],
+    fixedChargeAccountCad: 40,
+    fixedChargeCad,
+    totalCad: partial.totalCad,
+    meterKwh: 400,
+    kwhShare: 0.25,
+    energyCostShare: 0.25,
+    unpricedDates: [],
+  };
+}
+
+const SAMPLE_PERIOD = {
+  off: { kwh: 50, energyCad: 5, allInCad: 6 },
+  mid: { kwh: 30, energyCad: 4.5, allInCad: 5.4 },
+  on: { kwh: 20, energyCad: 4, allInCad: 4.8 },
+};
+
+describe("allocateCents", () => {
+  it("makes lines add up exactly to the rounded total", () => {
+    const values = [1.004, 2.004, 3.004];
+    const cents = allocateCents(values);
+    expect(cents.reduce((s, c) => s + c, 0)).toBe(
+      Math.round(values.reduce((s, v) => s + v, 0) * 100),
+    );
+    // Floors 100/200/300; one leftover cent goes to the first tied remainder (index 0).
+    expect(cents).toEqual([101, 200, 300]);
+  });
+
+  it("keeps every line within a cent of its exact value", () => {
+    const values = [0.1, 0.2, 0.3];
+    const cents = allocateCents(values, 60);
+    for (let i = 0; i < values.length; i++) {
+      expect(Math.abs((cents[i] as number) - (values[i] as number) * 100)).toBeLessThanOrEqual(1);
+    }
+    expect(cents.reduce((s, c) => s + c, 0)).toBe(60);
+  });
+
+  it("returns [] for an empty list", () => {
+    expect(allocateCents([])).toEqual([]);
+  });
+});
+
+describe("lineValues / trueUp / numbering", () => {
+  it("maps a CostRow to statement lines that sum to totalCad", () => {
+    // 5+4.5+4 + 10 + 2 − 3 + 1.17 + 4 = 27.67
+    const r = row({
+      totalCad: 27.67,
+      byPeriod: SAMPLE_PERIOD,
+      deliveryCad: 10,
+      regulatoryCad: 2,
+      oerCad: -3,
+      hstCad: 1.17,
+      fixedChargeCad: 4,
+    });
+    const lines = lineValues(r);
+    const sum = LINE_KEYS.reduce((s, k) => s + lines[k], 0);
+    expect(sum).toBeCloseTo(r.totalCad, 10);
+  });
+
+  it("true-ups when billed share rose (estimated → billed)", () => {
+    const issuedLines: LineValues = {
+      ...zeroLines(),
+      off: 5,
+      mid: 4.5,
+      on: 4,
+      delivery: 10,
+      regulatory: 2,
+      oer: -3,
+      hst: 1.17,
+    };
+    const issued = {
+      number: "CP-2026-001",
+      lines: issuedLines,
+      totalCents: 2367,
+      billedShare: 0.5,
+    };
+    const nowLines = { ...issuedLines, delivery: 11, hst: 1.3 };
+    const nowTotal = LINE_KEYS.reduce((s, k) => s + nowLines[k], 0);
+    const adj = trueUp(issued, [], {
+      lines: nowLines,
+      totalCad: nowTotal,
+      billedShare: 1,
+    });
+    expect(adj).not.toBeNull();
+    expect(adj?.reason).toBe("estimated_to_billed");
+    expect(adj?.cents).toBe(Math.round(nowTotal * 100) - 2367);
+    expect(adj?.lines.reduce((s, l) => s + l.cents, 0)).toBe(adj?.cents);
+  });
+
+  it("true-ups with reason 'changed' when billed share did not rise", () => {
+    const issued = {
+      number: "CP-2026-001",
+      lines: { ...zeroLines(), off: 5, delivery: 10, hst: 1 },
+      totalCents: 1600,
+      billedShare: 1,
+    };
+    const now = {
+      lines: { ...zeroLines(), off: 5, delivery: 11, hst: 1 },
+      totalCad: 17,
+      billedShare: 1,
+    };
+    const adj = trueUp(issued, [], now);
+    expect(adj?.reason).toBe("changed");
+    expect(adj?.cents).toBe(100);
+  });
+
+  it("returns null when settled to the cent (including prior adjustments)", () => {
+    const issued = {
+      number: "CP-2026-001",
+      lines: { ...zeroLines(), off: 10 },
+      totalCents: 1000,
+      billedShare: 0.5,
+    };
+    const carried = [
+      {
+        exact: { ...zeroLines(), off: 1 },
+        cents: 100,
+      },
+    ];
+    expect(
+      trueUp(issued, carried, {
+        lines: { ...zeroLines(), off: 11 },
+        totalCad: 11,
+        billedShare: 1,
+      }),
+    ).toBeNull();
+  });
+
+  it("assigns the next sequence per prefix and year (voided included)", () => {
+    expect(statementNumber("CP", 2026, 1)).toBe("CP-2026-001");
+    expect(nextSequence(["CP-2026-001", "CP-2026-003", "CP-2025-099"], "CP", 2026)).toBe(4);
+    expect(nextSequence([], "CP", 2027)).toBe(1);
+  });
+});
+
+describe("periods", () => {
+  it("names the last complete month and its range", () => {
+    expect(lastCompleteMonth("2026-12-17")).toBe("2026-11");
+    expect(monthRange("2026-11")).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+    expect(daysIn(monthRange("2026-02"))).toBe(28);
+  });
+
+  it("builds previous / last-year ranges and detects overlap", () => {
+    const r = monthRange("2026-11");
+    expect(previousRange("month", r)).toEqual(monthRange("2026-10"));
+    expect(lastYearRange(r)).toEqual({ from: "2025-11-01", to: "2025-11-30" });
+    const bills = [
+      { from: "2026-09-03", to: "2026-10-02" },
+      { from: "2026-10-03", to: "2026-11-02" },
+    ];
+    expect(previousRange("bill", bills[1] as { from: string; to: string }, bills)).toEqual(
+      bills[0],
+    );
+    expect(previousRange("custom", { from: "2026-11-10", to: "2026-11-19" })).toEqual({
+      from: "2026-10-31",
+      to: "2026-11-09",
+    });
+    expect(
+      overlaps({ from: "2026-11-01", to: "2026-11-30" }, { from: "2026-11-15", to: "2026-12-01" }),
+    ).toBe(true);
+    expect(
+      overlaps({ from: "2026-11-01", to: "2026-11-30" }, { from: "2026-12-01", to: "2026-12-31" }),
+    ).toBe(false);
+  });
+
+  it("labels periods and lists 13 months ending with the statement month", () => {
+    expect(periodLabel("month", monthRange("2026-11"))).toBe("November 2026");
+    expect(periodLabel("bill", { from: "2026-11-03", to: "2026-12-02" })).toBe(
+      "Bill period Nov 3 – Dec 2, 2026",
+    );
+    expect(fmtDate("2026-12-02")).toBe("Dec 2, 2026");
+    expect(monthsEnding("2026-11")).toHaveLength(13);
+    expect(monthsEnding("2026-11")[0]).toBe("2025-11");
+    expect(monthsEnding("2026-11")[12]).toBe("2026-11");
+  });
+});
+
+describe("buildStatementDoc", () => {
+  const fixed: FixedChargeChoice = { mode: "not_included", percent: null };
+
+  function input(over: Partial<StatementInput> = {}): StatementInput {
+    // 5+4.5+4 + 10 + 2 − 3 + 1.17 + 0 = 23.67
+    const figures = row({
+      totalCad: 23.67,
+      byPeriod: SAMPLE_PERIOD,
+      deliveryCad: 10,
+      regulatoryCad: 2,
+      oerCad: -3,
+      hstCad: 1.17,
+      fixedChargeCad: null,
+    });
+    return {
+      status: "draft",
+      number: "CP-2026-001",
+      issueDate: "2026-12-17",
+      dueDate: "2026-12-31",
+      kind: "month",
+      period: monthRange("2026-11"),
+      issuer: { name: "Sample Landlord", address: "1 Main St", contact: "landlord@example.test" },
+      tenant: { name: "Sample Tenant", unit: "Coach house", address: "1 Main St" },
+      basis:
+        "Coach-house share of the household's Hydro One bills, measured by the in-house energy monitor, per our lease",
+      payment: "E-transfer to landlord@example.test",
+      hst: { mode: "pass_through", number: null },
+      fixedCharge: fixed,
+      figures,
+      monthly: [
+        { month: "2026-10", kwh: 90, estimated: false },
+        { month: "2026-11", kwh: 100, estimated: false },
+      ],
+      daily: [
+        { date: "2026-11-01", kwh: 3.2, estimated: false },
+        { date: "2026-11-02", kwh: null, estimated: false },
+      ],
+      previous: { from: "2026-10-01", to: "2026-10-31", kwh: 90 },
+      lastYear: { from: "2025-11-01", to: "2025-11-30", kwh: 95 },
+      bills: [
+        {
+          from: "2026-11-01",
+          to: "2026-11-30",
+          accountTotalCad: 200,
+          chargedCad: 23.67,
+        },
+      ],
+      clampName: "Coach house",
+      gapEstimation: false,
+      adjustments: [],
+      ...over,
+    };
+  }
+
+  it("reconciles allocated lines to the coach totalCad (to the cent)", () => {
+    const doc = buildStatementDoc(input());
+    expect(doc.chargesCents).toBe(Math.round(23.67 * 100));
+    expect(doc.lines.reduce((s, l) => s + l.cents, 0)).toBe(doc.chargesCents);
+    expect(doc.totalCents).toBe(doc.chargesCents);
+    expect(doc.figures.totalCad).toBe(23.67);
+    expect(doc.issuer.name).toBe("Sample Landlord");
+    expect(doc.tenant.name).toBe("Sample Tenant");
+    expect(doc.footer).toContain("Sample Landlord");
+    expect(doc.footer).toContain("not a bill from Hydro One");
+  });
+
+  it("adds true-up adjustments into the amount due", () => {
+    const adj = trueUp(
+      {
+        number: "CP-2026-001",
+        lines: lineValues(
+          row({
+            totalCad: 18,
+            byPeriod: SAMPLE_PERIOD,
+            deliveryCad: 8.33,
+            regulatoryCad: 2,
+            oerCad: -3,
+            hstCad: 1.17,
+          }),
+        ),
+        totalCents: 1800,
+        billedShare: 0.5,
+      },
+      [],
+      {
+        lines: lineValues(
+          row({
+            totalCad: 23.67,
+            byPeriod: SAMPLE_PERIOD,
+            deliveryCad: 10,
+            regulatoryCad: 2,
+            oerCad: -3,
+            hstCad: 1.17,
+          }),
+        ),
+        totalCad: 23.67,
+        billedShare: 1,
+      },
+    );
+    expect(adj).not.toBeNull();
+    if (!adj) throw new Error("expected adjustment");
+    const doc = buildStatementDoc(input({ adjustments: [adj] }));
+    expect(doc.adjustments).toHaveLength(1);
+    expect(doc.adjustments[0]?.title).toContain("estimated → billed");
+    expect(doc.totalCents).toBe(doc.chargesCents + adj.cents);
+  });
+
+  it("labels HST as charged when the landlord is registered", () => {
+    const doc = buildStatementDoc(input({ hst: { mode: "charged", number: "123456789RT0001" } }));
+    const hst = doc.lines.find((l) => l.key === "hst");
+    expect(hst?.label).toContain("HST");
+    expect(hst?.label).toContain("123456789RT0001");
+    expect(doc.hstNote).toBeNull();
+  });
+});

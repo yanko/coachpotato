@@ -25,6 +25,7 @@ import { LinkPage } from "./pages/link";
 import { LoginPage } from "./pages/login";
 import { SETTINGS_TABS, SettingsPage } from "./pages/settings";
 import { SetupPage } from "./pages/setup";
+import { StatementsPage } from "./pages/statements";
 import { UsagePage } from "./pages/usage";
 import { UsersPage } from "./pages/users";
 
@@ -105,6 +106,11 @@ const coachRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/coach",
   component: CoachPage,
+});
+const statementsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/statements",
+  component: StatementsPage,
 });
 const costsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -193,6 +199,7 @@ export const routeTree = rootRoute.addChildren([
     importsRoute,
     costsRoute,
     coachRoute,
+    statementsRoute,
     adjustmentsRoute,
     guideRoute,
     glossaryRoute,

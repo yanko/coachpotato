@@ -7,6 +7,7 @@ import { GeneralSettings, SensorSettings } from "@/components/settings/general";
 import { HolidaySettings } from "@/components/settings/holidays";
 import { MaintenanceSettings, RebuildCard } from "@/components/settings/maintenance";
 import { RateSourceSettings } from "@/components/settings/rate-sources";
+import { StatementSettings } from "@/components/settings/statements";
 import { TariffSettings } from "@/components/settings/tariffs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -19,6 +20,7 @@ export const SETTINGS_TABS = [
   { id: "delivery", label: "Delivery rates" },
   { id: "rates", label: "Rate sources" },
   { id: "holidays", label: "Holidays" },
+  { id: "statements", label: "Statements" },
   { id: "backups", label: "Backups & maintenance" },
 ] as const;
 
@@ -60,6 +62,7 @@ export function SettingsPage() {
             {tab === "delivery" ? <DeliverySettings /> : null}
             {tab === "rates" && role === "admin" ? <RateSourceSettings /> : null}
             {tab === "holidays" ? <HolidaySettings /> : null}
+            {tab === "statements" ? <StatementSettings /> : null}
             {tab === "backups" && role === "admin" ? <MaintenanceSettings /> : null}
             {tab === "backups" && role === "editor" ? <RebuildCard /> : null}
           </fieldset>

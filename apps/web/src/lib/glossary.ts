@@ -323,6 +323,13 @@ export const GLOSSARY = {
     short:
       "The account's daily fixed delivery charge for the period. Split as chosen in Settings → Coach house, or shown separately.",
   },
+  tenantStatement: {
+    group: "Coach house",
+    term: "Tenant statement",
+    short:
+      "A numbered PDF for the tenant: the coach-house share of the household's Hydro One bills for a period, issued by the landlord (not Hydro One).",
+    long: "Drafts always show live figures. Issuing freezes the document, PDF and a SHA-256. Void keeps the PDF downloadable; re-issue starts a new draft with the same period. Totals match the Coach house page for the same period and fixed-charge choice.",
+  },
 
   statementRates: {
     group: "Coach house",

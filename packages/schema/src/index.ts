@@ -210,10 +210,43 @@ export const SETTINGS = {
   /** LOG-1: log files are kept this many days, or until they total `logs.maxMb`. */
   "logs.retentionDays": z.int().min(1).max(365),
   "logs.maxMb": z.int().min(5).max(2000),
+  // Tenant statements (SPEC §4.16 TS-9). Personal fields are redacted in audit (TS-10).
+  "statements.issuerName": z.string().trim().max(120),
+  "statements.issuerAddress": z.string().trim().max(500),
+  "statements.issuerContact": z.string().trim().max(200),
+  "statements.tenantName": z.string().trim().max(120),
+  "statements.tenantUnit": z.string().trim().max(80),
+  "statements.tenantAddress": z.string().trim().max(500),
+  "statements.dueDays": z.int().min(0).max(120),
+  "statements.payment": z.string().trim().max(2000),
+  "statements.basis": z.string().trim().min(1).max(500),
+  "statements.hstMode": z.enum(["pass_through", "charged"]),
+  "statements.hstNumber": z.string().trim().max(40),
+  "statements.prefix": z
+    .string()
+    .trim()
+    .min(1)
+    .max(12)
+    .regex(/^[A-Za-z0-9]+$/, "Use letters and digits only"),
 } as const;
 export type SettingKey = keyof typeof SETTINGS;
 export type SettingValue<K extends SettingKey> = z.infer<(typeof SETTINGS)[K]>;
 export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];
+
+/** Setting keys whose values are personal (issuer / tenant); audit records the key only. */
+export const STATEMENTS_PERSONAL_KEYS = [
+  "statements.issuerName",
+  "statements.issuerAddress",
+  "statements.issuerContact",
+  "statements.tenantName",
+  "statements.tenantUnit",
+  "statements.tenantAddress",
+  "statements.payment",
+  "statements.hstNumber",
+] as const satisfies readonly SettingKey[];
+export type StatementsPersonalKey = (typeof STATEMENTS_PERSONAL_KEYS)[number];
+export const isStatementsPersonalKey = (k: string): k is StatementsPersonalKey =>
+  (STATEMENTS_PERSONAL_KEYS as readonly string[]).includes(k);
 
 export const OverrideOp = z.enum(["set", "scale", "exclude", "real_zero", "known_total"]);
 export const NewOverride = z.object({

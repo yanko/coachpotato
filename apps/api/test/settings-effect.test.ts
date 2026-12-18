@@ -229,7 +229,127 @@ const CASES: Record<SettingKey, Case> = {
     effect: "which log files are kept (by size)",
     probe: logFilesAfterPrune,
   },
+  "statements.issuerName": {
+    value: () => "Sample Landlord",
+    effect: "the statement preview issuer name",
+    probe: async () => {
+      await put("statements.tenantName", "Sample Tenant");
+      const draft = await app.inject({
+        method: "POST",
+        url: "/api/statements",
+        headers: s.headers,
+        payload: { kind: "month", from: "2026-01-01", to: "2026-01-31" },
+      });
+      expect(draft.statusCode).toBe(201);
+      const id = draft.json().id as number;
+      const prev = await app.inject({
+        url: `/api/statements/${id}/preview`,
+        headers: s.headers,
+      });
+      await app.inject({ method: "DELETE", url: `/api/statements/${id}`, headers: s.headers });
+      return prev.json().doc?.issuer?.name ?? prev.body;
+    },
+  },
+  "statements.issuerAddress": {
+    value: () => "1 Sample Street",
+    effect: "the statement preview issuer address",
+    probe: async () => (await statementPreviewIssuer()).address,
+  },
+  "statements.issuerContact": {
+    value: () => "landlord@example.test",
+    effect: "the statement preview issuer contact",
+    probe: async () => (await statementPreviewIssuer()).contact,
+  },
+  "statements.tenantName": {
+    value: () => "Sample Tenant Two",
+    effect: "the statement preview tenant name",
+    probe: async () => {
+      await put("statements.issuerName", "Sample Landlord");
+      return (await statementPreviewTenant()).name;
+    },
+  },
+  "statements.tenantUnit": {
+    value: () => "Coach house",
+    effect: "the statement preview tenant unit",
+    probe: async () => (await statementPreviewTenant()).unit,
+  },
+  "statements.tenantAddress": {
+    value: () => "1 Sample Street rear",
+    effect: "the statement preview tenant address",
+    probe: async () => (await statementPreviewTenant()).address,
+  },
+  "statements.dueDays": {
+    value: () => 21,
+    effect: "the statement due date",
+    probe: async () => (await statementPreview()).dueDate,
+  },
+  "statements.payment": {
+    value: () => "E-transfer to sample@example.test",
+    effect: "the statement payment instructions",
+    probe: async () => (await statementPreview()).payment,
+  },
+  "statements.basis": {
+    value: () => "Custom basis text for the statement method section.",
+    effect: "the statement basis text",
+    probe: async () => (await statementPreview()).basis,
+  },
+  "statements.hstMode": {
+    value: () => "charged",
+    effect: "how HST is labelled on the statement",
+    probe: async () =>
+      ((await statementPreview()).lines as { key: string; label: string }[]).find(
+        (l) => l.key === "hst",
+      )?.label,
+  },
+  "statements.hstNumber": {
+    value: () => "123456789RT0001",
+    effect: "the HST registration number on the statement",
+    probe: async () => {
+      await put("statements.hstMode", "charged");
+      return ((await statementPreview()).lines as { key: string; label: string }[]).find(
+        (l) => l.key === "hst",
+      )?.label;
+    },
+  },
+  "statements.prefix": {
+    value: () => "ZZ",
+    effect: "the draft statement number prefix",
+    probe: async () => (await statementPreview()).number?.slice(0, 2),
+  },
 };
+
+/**
+ * Live statement preview document (creates and deletes a throwaway draft). Does not overwrite
+ * the setting under test — only fills blank issuer/tenant names needed to build a doc.
+ */
+async function statementPreview() {
+  const issuer = await current("statements.issuerName");
+  const tenant = await current("statements.tenantName");
+  if (!issuer) await put("statements.issuerName", "Sample Landlord");
+  if (!tenant) await put("statements.tenantName", "Sample Tenant");
+  const draft = await app.inject({
+    method: "POST",
+    url: "/api/statements",
+    headers: s.headers,
+    payload: { kind: "month", from: "2026-01-01", to: "2026-01-31" },
+  });
+  expect(draft.statusCode, draft.body).toBe(201);
+  const id = draft.json().id as number;
+  const prev = await app.inject({ url: `/api/statements/${id}/preview`, headers: s.headers });
+  expect(prev.statusCode, prev.body).toBe(200);
+  await app.inject({ method: "DELETE", url: `/api/statements/${id}`, headers: s.headers });
+  return prev.json().doc as {
+    issuer: { name: string; address: string; contact: string };
+    tenant: { name: string; unit: string; address: string };
+    dueDate: string;
+    payment: string;
+    basis: string;
+    number: string;
+    lines: { key: string; label: string }[];
+  };
+}
+const statementPreviewIssuer = async () => (await statementPreview()).issuer;
+const statementPreviewTenant = async () => (await statementPreview()).tenant;
 
 beforeAll(async () => {
   ({ app } = await makeApp());

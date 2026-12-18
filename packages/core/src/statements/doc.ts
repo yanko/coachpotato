@@ -5,13 +5,7 @@
  */
 import type { CostRow } from "../analytics/statement.ts";
 import { type Adjustment, allocateCents, LINE_KEYS, type LineKey, lineValues } from "./money.ts";
-import {
-  type DateRange,
-  fmtDate,
-  fmtMonthShort,
-  type PeriodKind,
-  periodLabel,
-} from "./periods.ts";
+import { type DateRange, fmtDate, fmtMonthShort, type PeriodKind, periodLabel } from "./periods.ts";
 
 export type HstMode = "pass_through" | "charged";
 export type StatementStatus = "draft" | "issued" | "void";
@@ -163,7 +157,10 @@ export function buildStatementDoc(i: StatementInput): StatementDoc {
   const kwhMark = estimatedKwh > 0.0005 ? ["†"] : [];
   const sub = f.energyCad + f.deliveryCad + f.regulatoryCad;
   const hstPct = sub > 0 ? Math.round((f.hstCad / sub) * 1000) / 10 : null;
-  const showFixed = f.fixedChargeCad !== null && i.fixedCharge.mode !== "not_included" && i.fixedCharge.mode !== "none";
+  const showFixed =
+    f.fixedChargeCad !== null &&
+    i.fixedCharge.mode !== "not_included" &&
+    i.fixedCharge.mode !== "none";
 
   const lines: DocLine[] = [];
   LINE_KEYS.forEach((key, n) => {
@@ -182,7 +179,14 @@ export function buildStatementDoc(i: StatementInput): StatementDoc {
       return;
     }
     if (key === "fixed") {
-      if (showFixed) lines.push({ key, label: fixedLabel(i.fixedCharge, f.kwhShare), detail: null, cents: c, marks: [] });
+      if (showFixed)
+        lines.push({
+          key,
+          label: fixedLabel(i.fixedCharge, f.kwhShare),
+          detail: null,
+          cents: c,
+          marks: [],
+        });
       return;
     }
     if (key === "hst") {

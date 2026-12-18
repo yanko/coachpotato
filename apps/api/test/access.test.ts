@@ -92,6 +92,16 @@ const EXPECTED: Record<string, { access: Access; sample: Sample }> = {
   "GET /api/overrides": { access: "viewer", sample: { url: "/api/overrides" } },
   "GET /api/bills": { access: "viewer", sample: { url: "/api/bills" } },
   "GET /api/coach": { access: "viewer", sample: { url: "/api/coach" } },
+  "GET /api/statements": { access: "viewer", sample: { url: "/api/statements" } },
+  "GET /api/statements/:id": { access: "viewer", sample: { url: "/api/statements/999999" } },
+  "GET /api/statements/:id/preview": {
+    access: "viewer",
+    sample: { url: "/api/statements/999999/preview" },
+  },
+  "GET /api/statements/:id/download": {
+    access: "viewer",
+    sample: { url: "/api/statements/999999/download" },
+  },
   "GET /api/settings": { access: "viewer", sample: { url: "/api/settings" } },
   "GET /api/tariffs": { access: "viewer", sample: { url: "/api/tariffs" } },
   "GET /api/holidays": { access: "viewer", sample: { url: "/api/holidays" } },
@@ -124,6 +134,33 @@ const EXPECTED: Record<string, { access: Access; sample: Sample }> = {
   "POST /api/maintenance/rebuild": {
     access: "editor",
     sample: { url: "/api/maintenance/rebuild", payload: { confirm: false } },
+  },
+  "POST /api/statements": {
+    access: "editor",
+    sample: {
+      url: "/api/statements",
+      payload: { kind: "month", from: "2026-01-01", to: "2026-01-31" },
+    },
+  },
+  "PATCH /api/statements/:id": {
+    access: "editor",
+    sample: { url: "/api/statements/999999", payload: { from: "2026-02-01", to: "2026-02-28" } },
+  },
+  "DELETE /api/statements/:id": {
+    access: "editor",
+    sample: { url: "/api/statements/999999" },
+  },
+  "POST /api/statements/:id/issue": {
+    access: "editor",
+    sample: { url: "/api/statements/999999/issue" },
+  },
+  "POST /api/statements/:id/void": {
+    access: "editor",
+    sample: { url: "/api/statements/999999/void", payload: { reason: "test" } },
+  },
+  "POST /api/statements/:id/reissue": {
+    access: "editor",
+    sample: { url: "/api/statements/999999/reissue" },
   },
 
   // Admin: users, backups, restore, factory reset, audit log.

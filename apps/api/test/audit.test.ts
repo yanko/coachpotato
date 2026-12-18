@@ -223,6 +223,21 @@ describe("AUD-1 every mutating endpoint is audited", () => {
       url: "/api/auth/reset",
       payload: { token: "x".repeat(43), password: PASSWORD },
     }),
+    "POST /api/statements": () => ({
+      url: "/api/statements",
+      payload: { kind: "month", from: "2026-01-01", to: "2026-01-31" },
+    }),
+    "PATCH /api/statements/:id": () => ({
+      url: "/api/statements/999999",
+      payload: { from: "2026-02-01", to: "2026-02-28" },
+    }),
+    "DELETE /api/statements/:id": () => ({ url: "/api/statements/999999" }),
+    "POST /api/statements/:id/issue": () => ({ url: "/api/statements/999999/issue" }),
+    "POST /api/statements/:id/void": () => ({
+      url: "/api/statements/999999/void",
+      payload: { reason: "test void" },
+    }),
+    "POST /api/statements/:id/reissue": () => ({ url: "/api/statements/999999/reissue" }),
   };
 
   it("covers every route, signed in and not", async () => {

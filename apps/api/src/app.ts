@@ -44,6 +44,7 @@ import { maintenanceRoutes } from "./routes/maintenance.ts";
 import { meterRoutes } from "./routes/meter.ts";
 import { rateRoutes } from "./routes/rates.ts";
 import { settingsRoutes } from "./routes/settings.ts";
+import { statementRoutes } from "./routes/statements.ts";
 import { userRoutes } from "./routes/users.ts";
 import { getSetting } from "./settings.ts";
 
@@ -367,6 +368,7 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
   await app.register(billRoutes);
   await app.register(meterRoutes);
   await app.register(coachRoutes);
+  await app.register(statementRoutes);
   await app.register(userRoutes);
   await app.register(logRoutes);
   await app.register(rateRoutes);

@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Planned
+- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
+
+## [0.7.0] - 2026-12-21
+
 ### Added
 - **Tenant statements** (SPEC §4.16): a Statements page and numbered two-page PDFs for the coach-house tenant.
   - Pick a calendar month (default: the last complete month), an imported bill period or a custom range; the HTML preview is built from the same document as the PDF. Issuing assigns the next number (`CP-<year>-<NNN>`), stores an immutable snapshot (figures, PDF and SHA-256) and is audited. Void with a reason and re-issue under a new number; viewers can preview and download.
@@ -13,9 +18,6 @@ All notable changes to this project are documented here. The format is based on 
   - Server-side PDF with pdfmake: embedded fonts, vector charts, nothing fetched.
   - Settings → Statements: issuer, tenant, due days, payment instructions, basis, HST mode and number, numbering prefix. Personal fields are audited as "set / not set", never their values. Clear data and Reset everything keep issued statements.
   - Database triggers keep issued and void statements unchanged: status only moves draft → issued → void.
-
-### Planned
-- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 
 ## [0.6.1] - 2026-12-17
 
@@ -173,7 +175,8 @@ First public version.
 - Unraid template (`unraid/coachpotato.xml`), `compose.prod.yaml` and `docs/DEPLOY-UNRAID.md`.
 - Release workflow: native multi-arch builds, an AVX2-free gate under QEMU `SandyBridge` with negative and positive controls (`scripts/ops6.mjs`), provenance attestation and SBOM.
 
-[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/yanko/coachpotato/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/yanko/coachpotato/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/yanko/coachpotato/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/yanko/coachpotato/compare/v0.4.1...v0.5.0

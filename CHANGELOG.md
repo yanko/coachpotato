@@ -5,7 +5,14 @@ All notable changes to this project are documented here. The format is based on 
 ## [Unreleased]
 
 ### Added
-- **Tenant statements** (SPEC §4.16): numbered coach-house PDFs for the tenant (draft → preview → issue → download; void and re-issue). Figures match the Coach house page to the cent; true-up adjustments when earlier statements settle; Settings → Statements for issuer/tenant details (never logged); issued snapshots are immutable.
+- **Tenant statements** (SPEC §4.16): a Statements page and numbered two-page PDFs for the coach-house tenant.
+  - Pick a calendar month (default: the last complete month), an imported bill period or a custom range; the HTML preview is built from the same document as the PDF. Issuing assigns the next number (`CP-<year>-<NNN>`), stores an immutable snapshot (figures, PDF and SHA-256) and is audited. Void with a reason and re-issue under a new number; viewers can preview and download.
+  - Figures come from the coach statement engine and reconcile to the Coach house page to the cent (lines rounded by largest remainder). Charges by TOU period, delivery, regulatory, OER, HST (passed through by default, or charged with a registration number), an optional fixed-charge share (off unless chosen per statement) and adjustments.
+  - True-up: when an issued period's figures change (estimated → billed, new rates), the next statement adds an itemized "Adjustment for statement …" line, once.
+  - Page 1: issuer and tenant, amount due, at a glance, 13-month bars, charges. Page 2: daily bars (missing days hatched), how it's calculated, the Hydro One bills referenced (account total and the coach-house usage charged), payment and contact. Every page says it's prepared by the landlord and isn't a bill from Hydro One.
+  - Server-side PDF with pdfmake: embedded fonts, vector charts, nothing fetched.
+  - Settings → Statements: issuer, tenant, due days, payment instructions, basis, HST mode and number, numbering prefix. Personal fields are audited as "set / not set", never their values. Clear data and Reset everything keep issued statements.
+  - Database triggers keep issued and void statements unchanged: status only moves draft → issued → void.
 
 ### Planned
 - Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).

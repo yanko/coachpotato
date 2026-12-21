@@ -13,6 +13,7 @@ import {
   previewStatement,
   reissueStatement,
   StatementError,
+  statementOptions,
   updateDraft,
   voidStatement,
 } from "../statements/service.ts";
@@ -39,6 +40,7 @@ export const statementRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get("/api/statements", { ...ACCESS.viewer }, async () => ({
     statements: listStatements(db),
+    options: statementOptions(db),
   }));
 
   app.post(

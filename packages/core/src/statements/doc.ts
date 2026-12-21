@@ -41,7 +41,13 @@ export interface StatementInput {
   daily: { date: string; kwh: number | null; estimated: boolean }[];
   previous: DateRange & { kwh: number | null };
   lastYear: DateRange & { kwh: number | null };
+  /**
+   * The Hydro One bills the period touches: the whole bill's total, and the coach-house usage
+   * this statement charges for the days inside it.
+   */
   bills: (DateRange & { accountTotalCad: number | null; chargedCad: number })[];
+  /** Usage charged for days no bill covers yet (estimated). */
+  unbilledCad: number;
   clampName: string;
   gapEstimation: boolean;
   adjustments: Adjustment[];
@@ -58,9 +64,14 @@ export interface DocLine {
 
 export interface DocAdjustment {
   number: string;
+  reason: Adjustment["reason"];
   title: string;
-  lines: { label: string; cents: number }[];
+  lines: { key: LineKey; label: string; cents: number }[];
   cents: number;
+  /** Exact per-line change (dollars): what later true-ups count as settled. */
+  exact: Record<LineKey, number>;
+  /** The billed share the adjusted statement is settled at afterwards. */
+  billedShare: number;
 }
 
 export interface Comparison extends DateRange {
@@ -75,6 +86,8 @@ export interface StatementDoc {
   status: StatementStatus;
   number: string;
   issueDate: string;
+  /** The issue instant (UTC), the PDF's creation date; null until issued (TS-8). */
+  issuedAt: string | null;
   dueDate: string;
   kind: PeriodKind;
   period: DateRange & { label: string; days: number };
@@ -98,6 +111,8 @@ export interface StatementDoc {
     chargedCents: number;
     sharePct: number | null;
   }[];
+  /** Usage on days no bill covers yet; null when there are none. */
+  unbilledCents: number | null;
   payment: string;
   contact: string;
   footer: string;
@@ -203,8 +218,11 @@ export function buildStatementDoc(i: StatementInput): StatementDoc {
 
   const adjustments: DocAdjustment[] = i.adjustments.map((a) => ({
     number: a.number,
-    title: `Adjustment for statement ${a.number} (${a.reason === "estimated_to_billed" ? "estimated → billed" : "rates or data changed"})`,
-    lines: a.lines.map((l) => ({ label: adjustmentLabel(l.key), cents: l.cents })),
+    reason: a.reason,
+    exact: { ...a.exact },
+    billedShare: a.billedShare,
+    title: `Adjustment for statement ${a.number} (${a.reason === "estimated_to_billed" ? "estimated, now billed" : "rates or data changed"})`,
+    lines: a.lines.map((l) => ({ key: l.key, label: adjustmentLabel(l.key), cents: l.cents })),
     cents: a.cents,
   }));
   const adjCents = adjustments.reduce((s, a) => s + a.cents, 0);
@@ -261,6 +279,7 @@ export function buildStatementDoc(i: StatementInput): StatementDoc {
     status: i.status,
     number: i.number,
     issueDate: i.issueDate,
+    issuedAt: null,
     dueDate: i.dueDate,
     kind: i.kind,
     period: { ...i.period, label: periodLabel(i.kind, i.period), days: f.days },
@@ -295,6 +314,7 @@ export function buildStatementDoc(i: StatementInput): StatementDoc {
       chargedCents: Math.round(b.chargedCad * 100),
       sharePct: b.accountTotalCad ? (b.chargedCad / b.accountTotalCad) * 100 : null,
     })),
+    unbilledCents: Math.abs(i.unbilledCad) >= 0.005 ? Math.round(i.unbilledCad * 100) : null,
     payment: i.payment,
     contact: i.issuer.contact,
     footer: `Prepared by ${issuerName} from this household's Hydro One bills. This is not a bill from Hydro One.`,
@@ -307,6 +327,42 @@ export function buildStatementDoc(i: StatementInput): StatementDoc {
     },
   };
 }
+
+/** kWh with one decimal, en-CA. */
+export const fmtKwh = (x: number) => kwhText(x);
+
+/** The "At a glance" lines, worded once for the PDF and the preview. */
+export function glanceLines(d: StatementDoc): string[] {
+  const cmp = (c: Comparison) => {
+    if (c.kwh === null) return `${c.label}: —`;
+    const change =
+      c.changePct === null
+        ? ""
+        : ` (${c.changePct > 0 ? "+" : c.changePct < 0 ? "−" : ""}${Math.abs(c.changePct).toFixed(0)} %)`;
+    return `${c.label} (${periodLabel("custom", c)}): ${kwhText(c.kwh)} kWh${change}`;
+  };
+  return [
+    `Use: ${kwhText(d.glance.kwh)} kWh over ${d.period.days} days`,
+    `Average: ${d.glance.avgPerDay.toFixed(2)} kWh/day`,
+    cmp(d.glance.previous),
+    cmp(d.glance.lastYear),
+  ];
+}
+
+/** The bills table rows, worded once: period, account total, usage charged, share. */
+export function billRows(d: StatementDoc): [string, string, string, string][] {
+  const rows = d.bills.map((b): [string, string, string, string] => [
+    b.period,
+    b.accountTotalCents === null ? "—" : fmtCents(b.accountTotalCents),
+    fmtCents(b.chargedCents),
+    b.sharePct === null ? "—" : `${b.sharePct.toFixed(1)} %`,
+  ]);
+  if (d.unbilledCents !== null)
+    rows.push(["Not on a Hydro One bill yet (estimated *)", "—", fmtCents(d.unbilledCents), "—"]);
+  return rows;
+}
+
+export const BILL_COLUMNS = ["Bill period", "Account total", "Coach-house usage", "Share"] as const;
 
 function adjustmentLabel(k: LineKey): string {
   if (k === "hst") return "HST";

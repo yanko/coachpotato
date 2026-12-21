@@ -35,6 +35,11 @@
       "tag": "0006_high_blade",
       "when": 1797566704033,
       "sha256": "b1c5d44a33702d0737e50cdd220d1cb78a667a9152aad0ac0423391a5223d2ba"
+    },
+    {
+      "tag": "0007_statements_status_lock",
+      "when": 1797812124528,
+      "sha256": "d797328ceabd995444c773067f1a79cef9b0ca417f6867b27926ae12e9895334"
     }
   ]
 }

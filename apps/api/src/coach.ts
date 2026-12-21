@@ -36,6 +36,36 @@ export interface CoachQuery {
     mode: "not_included" | "kwh_share" | "half" | "fixed_percent" | "none";
     percent?: number | null;
   };
+  /** Also return kWh per day for `from`…`to` (tenant statements, TS-2): the same hours. */
+  daily?: boolean;
+}
+
+/** kWh per local day from `from` to `to`; null when no hour of the day has a reading. */
+function dailyKwh(
+  hours: readonly { local: string; kwh: number | null; source: string | null }[],
+  from: string,
+  to: string,
+) {
+  const byDay = new Map<string, { kwh: number; estimated: boolean }>();
+  for (const h of hours) {
+    const date = h.local.slice(0, 10);
+    if (date < from || date > to || h.kwh === null) continue;
+    const d = byDay.get(date) ?? { kwh: 0, estimated: false };
+    d.kwh += h.kwh;
+    if (h.source !== "measured") d.estimated = true;
+    byDay.set(date, d);
+  }
+  const out: { date: string; kwh: number | null; estimated: boolean }[] = [];
+  const end = Temporal.PlainDate.from(to);
+  for (
+    let d = Temporal.PlainDate.from(from);
+    Temporal.PlainDate.compare(d, end) <= 0;
+    d = d.add({ days: 1 })
+  ) {
+    const hit = byDay.get(d.toString());
+    out.push({ date: d.toString(), kwh: hit ? hit.kwh : null, estimated: hit?.estimated ?? false });
+  }
+  return out;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -253,6 +283,7 @@ export function coachReport(db: Db, q: CoachQuery = {}) {
         }
       : null,
     statement,
+    daily: q.daily && q.from && q.to ? dailyKwh(hours, q.from, q.to) : null,
   };
 }
 

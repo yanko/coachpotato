@@ -89,6 +89,8 @@ export interface Adjustment {
   /** The same, in cents, adding up to `cents`; zero lines left out. */
   lines: { key: LineKey; cents: number }[];
   cents: number;
+  /** The billed share the statement is settled at after this adjustment. */
+  billedShare: number;
 }
 
 /**
@@ -97,7 +99,7 @@ export interface Adjustment {
  */
 export function trueUp(
   issued: IssuedFigures,
-  carried: readonly Pick<Adjustment, "exact" | "cents">[],
+  carried: readonly Pick<Adjustment, "exact" | "cents" | "billedShare">[],
   now: { lines: LineValues; totalCad: number; billedShare: number },
 ): Adjustment | null {
   const settledCents = issued.totalCents + carried.reduce((s, a) => s + a.cents, 0);
@@ -110,14 +112,17 @@ export function trueUp(
     LINE_KEYS.map((k) => exact[k]),
     cents,
   );
+  // "Estimated → billed" only when more of it is billed than when it was last settled.
+  const settledShare = Math.max(issued.billedShare, ...carried.map((a) => a.billedShare));
   return {
     number: issued.number,
-    reason: now.billedShare > issued.billedShare + 1e-9 ? "estimated_to_billed" : "changed",
+    reason: now.billedShare > settledShare + 1e-9 ? "estimated_to_billed" : "changed",
     exact,
     lines: LINE_KEYS.map((key, i) => ({ key, cents: split[i] as number })).filter(
       (l) => l.cents !== 0,
     ),
     cents,
+    billedShare: now.billedShare,
   };
 }
 

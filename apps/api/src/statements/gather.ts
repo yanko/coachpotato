@@ -1,5 +1,6 @@
 /**
- * Gather StatementInput / StatementDoc from the coach statement engine (TS-1, TS-2, TS-6).
+ * Gather a StatementDoc from the coach statement engine (TS-1, TS-2, TS-6): every figure comes
+ * from `coachReport`, the same function behind `/api/coach`.
  */
 import {
   type Adjustment,
@@ -21,8 +22,9 @@ import {
 import { CoachFixedCharge } from "@coachpotato/schema";
 import { coachReport } from "../coach.ts";
 import type { Db } from "../db/index.ts";
+import { meterSensor } from "../load.ts";
+import { loadBills } from "../routes/bills.ts";
 import { getSetting } from "../settings.ts";
-import { dailyCoachKwh } from "./daily.ts";
 
 export class StatementGatherError extends Error {
   readonly statusCode: number;
@@ -31,6 +33,22 @@ export class StatementGatherError extends Error {
     this.name = "StatementGatherError";
     this.statusCode = statusCode;
   }
+}
+
+/** TS-6: a statement charges no share of the fixed monthly charge unless its draft says so. */
+export const NOT_CHARGED: FixedChargeChoice = { mode: "not_included" };
+export const fixedOf = (f: FixedChargeChoice | null | undefined): FixedChargeChoice =>
+  f ?? NOT_CHARGED;
+
+/** The meter's Hydro One bill periods as inclusive date ranges, oldest first. */
+export function billPeriods(db: Db): (DateRange & { totalCad: number | null })[] {
+  const meter = meterSensor(db);
+  if (!meter) return [];
+  return loadBills(db, meter.id).map((b) => ({
+    from: b.periodStart,
+    to: Temporal.PlainDate.from(b.periodEnd).subtract({ days: 1 }).toString(),
+    totalCad: b.totalCad,
+  }));
 }
 
 export interface GatherParams {
@@ -44,100 +62,87 @@ export interface GatherParams {
   adjustments?: Adjustment[];
 }
 
-/**
- * Build the live document for a period. Uses the same coachReport total as `/api/coach`
- * for the same from/to (and bill grouping when kind is bill).
- */
+const minDate = (...d: string[]) => [...d].sort()[0] as string;
+
+/** kWh in a range from a daily series; null when no day in it has data. */
+function kwhIn(daily: readonly { date: string; kwh: number | null }[], r: DateRange) {
+  let any = false;
+  let sum = 0;
+  for (const d of daily)
+    if (d.date >= r.from && d.date <= r.to && d.kwh !== null) {
+      any = true;
+      sum += d.kwh;
+    }
+  return any ? sum : null;
+}
+
+/** Build the live document for a period. Its total is `/api/coach`'s for the same query. */
 export function gatherStatementDoc(
   db: Db,
   p: GatherParams,
-): {
-  doc: StatementDoc;
-  input: StatementInput;
-  figures: CostRow;
-  coachTotalCad: number;
-} {
-  const fixed = p.fixedCharge ?? (getSetting(db, "coach.fixedCharge") as FixedChargeChoice);
+): { doc: StatementDoc; figures: CostRow; coachTotalCad: number } {
+  const fixed = fixedOf(p.fixedCharge);
   const by = p.kind === "bill" ? "bill" : "month";
   const report = coachReport(db, {
     from: p.period.from,
     to: p.period.to,
     by,
     fixedCharge: fixed,
+    daily: true,
   });
   if (!report.available) throw new StatementGatherError(report.reason, 400);
-
   const figures = report.statement.total;
-  if (!figures.from || !figures.to) {
+  if (!figures.from || figures.kwh <= 0)
     throw new StatementGatherError("No coach-house readings in this period.", 400);
-  }
 
-  // Re-load with a wide window for 13-month bars and comparisons (same rates / gap setting).
-  const endYm = p.period.to.slice(0, 7);
-  const months = monthsEnding(endYm);
-  const wideFrom = monthRange(months[0] as string).from;
+  // One wide monthly report for the 13-month bars and both comparisons: same hours, same
+  // gap setting, so a comparison period's kWh is what the Coach page shows for it.
+  const bills = billPeriods(db);
+  const months = monthsEnding(p.period.to.slice(0, 7));
+  const prev = previousRange(p.kind, p.period, bills);
+  const ly = lastYearRange(p.period);
   const wide = coachReport(db, {
-    from: wideFrom,
+    from: minDate(monthRange(months[0] as string).from, prev.from, ly.from),
     to: p.period.to,
     by: "month",
     fixedCharge: fixed,
+    daily: true,
   });
   if (!wide.available) throw new StatementGatherError(wide.reason, 400);
-
-  const monthlyRows = new Map(
-    (wide.mainHouse?.monthly ?? []).map((m) => [
-      m.month,
-      { kwh: m.coachKwh, estimated: m.estimatedKwh > 0.0005 },
-    ]),
-  );
-  // Fall back to statement rows when main-house series isn't available (no meter).
-  for (const r of wide.statement.rows) {
-    if (!monthlyRows.has(r.key) && /^\d{4}-\d{2}$/.test(r.key)) {
-      monthlyRows.set(r.key, {
-        kwh: r.kwh,
-        estimated: r.kwhBySource.meter + r.kwhBySource.pattern > 0.0005,
-      });
-    }
-  }
+  const wideDaily = wide.daily ?? [];
+  const rows = new Map(wide.statement.rows.map((r) => [r.key, r]));
   const monthly = months.map((month) => {
-    const hit = monthlyRows.get(month);
+    const r = rows.get(month);
     return {
       month,
-      kwh: hit ? hit.kwh : null,
-      estimated: hit?.estimated ?? false,
+      kwh: r && r.kwh > 0 ? r.kwh : null,
+      estimated: !!r && r.kwhBySource.meter + r.kwhBySource.pattern > 0.0005,
     };
   });
 
-  const daily = dailyCoachKwh(db, p.period.from, p.period.to);
+  // The Hydro One bills the period touches, and the usage charged for the days inside each.
+  const touched = bills.filter((b) => b.from <= p.period.to && b.to >= p.period.from);
+  const perBill = touched.length
+    ? by === "bill"
+      ? report.statement.rows
+      : (() => {
+          const r = coachReport(db, {
+            from: p.period.from,
+            to: p.period.to,
+            by: "bill",
+            fixedCharge: fixed,
+          });
+          return r.available ? r.statement.rows : [];
+        })()
+    : [];
+  const billRows = touched.map((b) => ({
+    from: b.from,
+    to: b.to,
+    accountTotalCad: b.totalCad,
+    chargedCad: perBill.find((r) => r.key === b.from)?.usageAllInCad ?? 0,
+  }));
+  const unbilledCad = figures.usageAllInCad - billRows.reduce((s, b) => s + b.chargedCad, 0);
 
-  const billRanges =
-    report.billsAvailable && "statement" in report
-      ? (
-          coachReport(db, { by: "bill", fixedCharge: fixed }) as Extract<
-            ReturnType<typeof coachReport>,
-            { available: true }
-          >
-        ).statement.rows.map((r) => ({ from: r.from, to: r.to }))
-      : [];
-
-  const prev = previousRange(p.kind, p.period, billRanges);
-  const ly = lastYearRange(p.period);
-  const prevKwh = kwhFromMonthly(monthlyRows, prev);
-  const lyKwh = kwhFromMonthly(monthlyRows, ly);
-  // Prefer a direct coach total for comparison windows when they fall outside the 13-month set.
-  const previous = {
-    ...prev,
-    kwh: prevKwh ?? kwhViaCoach(db, prev, fixed),
-  };
-  const lastYear = {
-    ...ly,
-    kwh: lyKwh ?? kwhViaCoach(db, ly, fixed),
-  };
-
-  const bills = overlappingBills(db, p.period, figures);
-
-  const issuerName = getSetting(db, "statements.issuerName").trim() || null;
-  const tenantName = getSetting(db, "statements.tenantName").trim() || null;
   const input: StatementInput = {
     status: p.status,
     number: p.number,
@@ -146,12 +151,12 @@ export function gatherStatementDoc(
     kind: p.kind,
     period: p.period,
     issuer: {
-      name: issuerName,
+      name: getSetting(db, "statements.issuerName").trim() || null,
       address: getSetting(db, "statements.issuerAddress"),
       contact: getSetting(db, "statements.issuerContact"),
     },
     tenant: {
-      name: tenantName,
+      name: getSetting(db, "statements.tenantName").trim() || null,
       unit: getSetting(db, "statements.tenantUnit"),
       address: getSetting(db, "statements.tenantAddress"),
     },
@@ -164,100 +169,48 @@ export function gatherStatementDoc(
     fixedCharge: fixed,
     figures,
     monthly,
-    daily,
-    previous,
-    lastYear,
-    bills,
+    daily: report.daily ?? [],
+    previous: { ...prev, kwh: kwhIn(wideDaily, prev) },
+    lastYear: { ...ly, kwh: kwhIn(wideDaily, ly) },
+    bills: billRows,
+    unbilledCad,
     clampName: report.clamp.name,
     gapEstimation: report.estimate,
     adjustments: p.adjustments ?? [],
   };
-  const doc = buildStatementDoc(input);
-  return { doc, input, figures, coachTotalCad: figures.totalCad };
+  return { doc: buildStatementDoc(input), figures, coachTotalCad: figures.totalCad };
 }
 
-function kwhFromMonthly(
-  monthly: Map<string, { kwh: number; estimated: boolean }>,
-  r: DateRange,
-): number | null {
-  // Only when the range is exactly one calendar month.
-  if (r.from.slice(0, 7) === r.to.slice(0, 7) && r.from.endsWith("-01")) {
-    const last = Temporal.PlainYearMonth.from(r.from.slice(0, 7)).daysInMonth;
-    if (r.to === `${r.from.slice(0, 7)}-${String(last).padStart(2, "0")}`) {
-      return monthly.get(r.from.slice(0, 7))?.kwh ?? null;
-    }
-  }
-  return null;
-}
-
-function kwhViaCoach(db: Db, r: DateRange, fixed: FixedChargeChoice): number | null {
-  const rep = coachReport(db, { from: r.from, to: r.to, by: "month", fixedCharge: fixed });
-  if (!rep.available || !rep.statement.total.kwh) return null;
-  return rep.statement.total.kwh;
-}
-
-function overlappingBills(db: Db, period: DateRange, figures: CostRow) {
-  const rep = coachReport(db, { by: "bill" });
-  if (!rep.available || !rep.billsAvailable) return [];
-  // Bill rows from the coach statement for bills that intersect the period.
-  return rep.statement.rows
-    .filter((r) => r.from <= period.to && r.to >= period.from)
-    .map((r) => {
-      // Share of this statement's total attributable isn't per-bill in CostRow; charge the
-      // overlapping bill row's total when the statement period equals the bill, else scale by kWh.
-      const chargedCad =
-        r.from === period.from && r.to === period.to
-          ? figures.totalCad
-          : figures.kwh > 0
-            ? figures.totalCad * (r.kwh / figures.kwh)
-            : 0;
-      return {
-        from: r.from,
-        to: r.to,
-        accountTotalCad: null as number | null,
-        chargedCad,
-      };
-    });
-}
-
-/** Recompute an issued statement's figures for true-up (TS-4). */
+/** Recompute an issued statement's figures with its stored parameters (TS-4). */
 export function recomputeIssued(
   db: Db,
   issued: {
     kind: PeriodKind;
     period: DateRange;
     fixedCharge: FixedChargeChoice | null;
-    number: string;
     figures: IssuedFigures;
   },
 ): { lines: ReturnType<typeof lineValues>; totalCad: number; billedShare: number } {
-  const fixed = issued.fixedCharge ?? (getSetting(db, "coach.fixedCharge") as FixedChargeChoice);
-  const by = issued.kind === "bill" ? "bill" : "month";
   const report = coachReport(db, {
     from: issued.period.from,
     to: issued.period.to,
-    by,
-    fixedCharge: fixed,
+    by: issued.kind === "bill" ? "bill" : "month",
+    fixedCharge: fixedOf(issued.fixedCharge),
   });
-  if (!report.available) {
+  // No data any more (cleared): nothing to adjust, rather than refunding everything.
+  if (!report.available || report.statement.total.kwh <= 0)
     return {
       lines: issued.figures.lines,
       totalCad: issued.figures.totalCents / 100,
       billedShare: issued.figures.billedShare,
     };
-  }
   const total = report.statement.total;
-  return {
-    lines: lineValues(total),
-    totalCad: total.totalCad,
-    billedShare: total.billedShare,
-  };
+  return { lines: lineValues(total), totalCad: total.totalCad, billedShare: total.billedShare };
 }
 
 export function computeTrueUps(
   db: Db,
   earlier: {
-    number: string;
     kind: PeriodKind;
     period: DateRange;
     fixedCharge: FixedChargeChoice | null;
@@ -268,8 +221,7 @@ export function computeTrueUps(
 ): Adjustment[] {
   const out: Adjustment[] = [];
   for (const e of earlier) {
-    const now = recomputeIssued(db, e);
-    const adj = trueUp(e.figures, e.carried, now);
+    const adj = trueUp(e.figures, e.carried, recomputeIssued(db, e));
     if (adj) out.push(adj);
   }
   return out;

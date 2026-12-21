@@ -34,7 +34,6 @@
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0",
     "drizzle-kit": "0.31.11",
-    "exceljs": "4.4.0",
-    "pdfjs-dist": "6.5.438"
+    "exceljs": "4.4.0"
   }
 }

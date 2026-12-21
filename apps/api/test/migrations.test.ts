@@ -175,16 +175,19 @@ describe("AUTH-3 migration 0004 on a v0.1.x database", () => {
       "password_resets",
       "password_resets_token_hash_unique",
       "password_resets_user_idx",
-      // Migration 0005 (v0.6.0, rate sources) and 0006 (v0.7.0, statements) run too.
+      // Migrations 0005 (v0.6.0, rate sources), 0006 and 0007 (v0.7.0, statements) run too.
       "rate_sources",
       "rate_template_versions",
       "rate_template_versions_source_idx",
       "statements",
+      "statements_issue_complete",
       "statements_issued_no_delete",
       "statements_issued_no_mutate",
       "statements_number_idx",
       "statements_period_idx",
+      "statements_status_forward",
       "statements_status_idx",
+      "statements_void_fixed",
     ]);
     expect(db.$client.prepare("SELECT username, role FROM users").all()).toEqual([
       { username: "admin", role: "admin" },

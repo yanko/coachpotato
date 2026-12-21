@@ -6,9 +6,12 @@ import {
   type DateRange,
   type FixedChargeChoice,
   type IssuedFigures,
+  lastCompleteMonth,
+  monthRange,
   nextSequence,
   overlaps,
   type PeriodKind,
+  periodLabel,
   type StatementDoc,
   statementNumber,
 } from "@coachpotato/core";
@@ -19,7 +22,9 @@ import type { Db } from "../db/index.ts";
 import { statements } from "../db/schema.ts";
 import { getSetting } from "../settings.ts";
 import {
+  billPeriods,
   computeTrueUps,
+  fixedOf,
   gatherStatementDoc,
   parseFixedChargeJson,
   StatementGatherError,
@@ -94,49 +99,16 @@ function issuedFiguresOf(doc: StatementDoc): IssuedFigures {
   };
 }
 
+/** The adjustments a stored snapshot carried, with their exact per-line figures (TS-4). */
 function adjustmentsFromDoc(doc: StatementDoc): Adjustment[] {
-  // Reconstruct Adjustment records from the stored snapshot for later true-ups.
-  return doc.adjustments.map((a) => {
-    const exact = {
-      off: 0,
-      mid: 0,
-      on: 0,
-      delivery: 0,
-      regulatory: 0,
-      oer: 0,
-      hst: 0,
-      fixed: 0,
-    };
-    const lines = a.lines.map((l) => {
-      const key = labelToKey(l.label);
-      if (key) exact[key] = l.cents / 100;
-      return { key: key ?? ("off" as const), cents: l.cents };
-    });
-    return {
-      number: a.number,
-      reason: a.title.includes("estimated → billed")
-        ? ("estimated_to_billed" as const)
-        : ("changed" as const),
-      exact,
-      lines: lines.filter((l) => l.key),
-      cents: a.cents,
-    };
-  });
-}
-
-function labelToKey(label: string): keyof IssuedFigures["lines"] | null {
-  const map: Record<string, keyof IssuedFigures["lines"]> = {
-    "Off-peak": "off",
-    "Mid-peak": "mid",
-    "On-peak": "on",
-    Delivery: "delivery",
-    Regulatory: "regulatory",
-    "Ontario Electricity Rebate": "oer",
-    HST: "hst",
-    "Fixed charge share": "fixed",
-  };
-  for (const [k, v] of Object.entries(map)) if (label.startsWith(k)) return v;
-  return null;
+  return doc.adjustments.map((a) => ({
+    number: a.number,
+    reason: a.reason,
+    exact: a.exact,
+    lines: a.lines.map(({ key, cents }) => ({ key, cents })),
+    cents: a.cents,
+    billedShare: a.billedShare,
+  }));
 }
 
 /** Issued non-void statements whose adjustments settle earlier ones. */
@@ -192,7 +164,7 @@ function publicView(row: StatementRow, doc?: StatementDoc | null) {
     status: row.status,
     kind: row.kind,
     period: { from: row.periodFrom, to: row.periodTo },
-    fixedCharge: rowFixed(row),
+    fixedCharge: fixedOf(rowFixed(row)),
     number: row.number,
     issueDate: row.issueDate,
     dueDate: row.dueDate,
@@ -226,8 +198,26 @@ export function getStatement(db: Db, id: number) {
   return row;
 }
 
+/** A bill-period statement must be exactly one of the imported bill periods (TS-2). */
+function checkPeriod(db: Db, kind: PeriodKind, from: string, to: string) {
+  if (from > to) throw new StatementError("Period start must be on or before the end.");
+  if (kind === "bill" && !billPeriods(db).some((b) => b.from === from && b.to === to))
+    throw new StatementError("Pick one of the imported Hydro One bill periods.");
+}
+
+/** What the "New statement" form offers: the default month, the bill periods (Toronto dates). */
+export function statementOptions(db: Db) {
+  return {
+    defaultMonth: monthRange(lastCompleteMonth(torontoToday())),
+    bills: billPeriods(db)
+      .reverse()
+      .map((b) => ({ from: b.from, to: b.to, label: periodLabel("custom", b) })),
+    fixedChargeSetting: getSetting(db, "coach.fixedCharge"),
+  };
+}
+
 export function createDraft(db: Db, body: DraftBody, audit: AuditCtx) {
-  if (body.from > body.to) throw new StatementError("Period start must be on or before the end.");
+  checkPeriod(db, body.kind, body.from, body.to);
   const fixed =
     body.fixedCharge === undefined
       ? null
@@ -267,7 +257,7 @@ export function updateDraft(db: Db, id: number, body: Partial<DraftBody>, audit:
   const kind = body.kind ?? (row.kind as PeriodKind);
   const from = body.from ?? row.periodFrom;
   const to = body.to ?? row.periodTo;
-  if (from > to) throw new StatementError("Period start must be on or before the end.");
+  checkPeriod(db, kind, from, to);
   let fixedJson = row.fixedChargeJson;
   if (body.fixedCharge !== undefined) {
     fixedJson =
@@ -376,54 +366,91 @@ export function previewStatement(db: Db, id: number) {
   };
 }
 
+/** Which statements are issued or void: if it changes while a PDF renders, start again. */
+const ledgerState = (db: Db) =>
+  JSON.stringify(
+    db
+      .select({ id: statements.id, status: statements.status })
+      .from(statements)
+      .where(ne(statements.status, "draft"))
+      .orderBy(statements.id)
+      .all(),
+  );
+
+class IssueRace extends Error {}
+
 export async function issueStatement(db: Db, id: number, audit: AuditCtx) {
-  const row = getStatement(db, id);
-  if (row.status !== "draft") throw new StatementError("Only drafts can be issued.", 409);
-  requireNames(db);
-  assertNoOverlap(db, { from: row.periodFrom, to: row.periodTo });
+  // The PDF renders asynchronously, so another issue or void can land meanwhile. The write
+  // happens in one transaction that first checks nothing changed (number, true-ups, overlap),
+  // and otherwise renders again with the new state.
+  for (let attempt = 0; ; attempt++) {
+    const row = getStatement(db, id);
+    if (row.status !== "draft") throw new StatementError("Only drafts can be issued.", 409);
+    requireNames(db);
+    assertNoOverlap(db, { from: row.periodFrom, to: row.periodTo });
 
-  const issueDate = torontoToday();
-  // Issue time is the PDF creation date so a re-render matches stored bytes (TS-8).
-  const issueInstant = new Date();
-  const number = nextNumber(db, issueDate);
-  const { doc, coachTotalCad } = buildLiveDoc(db, row, { number, issueDate });
-  doc.status = "issued";
-  const { bytes, sha256 } = await renderStatementPdf(doc, issueInstant);
-  const due = dueDate(issueDate, getSetting(db, "statements.dueDays"));
-  const now = issueInstant.toISOString();
-  const updated = db
-    .update(statements)
-    .set({
-      status: "issued",
-      number,
-      issueDate,
-      dueDate: due,
-      snapshotJson: JSON.stringify(doc),
-      pdfBlob: bytes,
-      pdfSha256: sha256,
-      updatedAt: now,
-      updatedBy: who(audit.actor),
-    })
-    .where(eq(statements.id, id))
-    .returning()
-    .get();
-
-  writeAudit(db, {
-    ...audit,
-    action: "statement.issue",
-    entityType: "statement",
-    entityId: String(id),
-    after: {
-      number,
-      issueDate,
-      from: row.periodFrom,
-      to: row.periodTo,
-      totalCents: doc.totalCents,
-      sha256,
-      coachTotalCad,
-    },
-  });
-  return { ...publicView(updated, doc), doc };
+    const state = ledgerState(db);
+    const issueDate = torontoToday();
+    // The issue time is the PDF's creation date, so the snapshot re-renders to the same bytes (TS-8).
+    const issueInstant = new Date();
+    const number = nextNumber(db, issueDate);
+    const { doc, coachTotalCad } = buildLiveDoc(db, row, { number, issueDate });
+    doc.status = "issued";
+    doc.issuedAt = issueInstant.toISOString();
+    const { bytes, sha256 } = await renderStatementPdf(doc, issueInstant);
+    const due = dueDate(issueDate, getSetting(db, "statements.dueDays"));
+    const now = issueInstant.toISOString();
+    try {
+      const updated = db.transaction((tx) => {
+        const cur = tx.select().from(statements).where(eq(statements.id, id)).get();
+        if (
+          cur?.status !== "draft" ||
+          ledgerState(db) !== state ||
+          nextNumber(db, issueDate) !== number
+        )
+          throw new IssueRace();
+        const out = tx
+          .update(statements)
+          .set({
+            status: "issued",
+            number,
+            issueDate,
+            dueDate: due,
+            snapshotJson: JSON.stringify(doc),
+            pdfBlob: bytes,
+            pdfSha256: sha256,
+            updatedAt: now,
+            updatedBy: who(audit.actor),
+          })
+          .where(eq(statements.id, id))
+          .returning()
+          .get();
+        writeAudit(db, {
+          ...audit,
+          action: "statement.issue",
+          entityType: "statement",
+          entityId: String(id),
+          after: {
+            number,
+            issueDate,
+            from: row.periodFrom,
+            to: row.periodTo,
+            totalCents: doc.totalCents,
+            sha256,
+            coachTotalCad,
+          },
+        });
+        return out;
+      });
+      return { ...publicView(updated, doc), doc };
+    } catch (e) {
+      if (!(e instanceof IssueRace) || attempt >= 4) {
+        if (e instanceof IssueRace)
+          throw new StatementError("Statements changed while issuing; try again.", 409);
+        throw e;
+      }
+    }
+  }
 }
 
 export function voidStatement(db: Db, id: number, reason: string, audit: AuditCtx) {

@@ -5,7 +5,16 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
-import { fmtCents, fmtDate, fmtSignedCents, type StatementDoc } from "@coachpotato/core";
+import {
+  BILL_COLUMNS,
+  billRows,
+  fmtCents,
+  fmtDate,
+  fmtKwh,
+  fmtSignedCents,
+  glanceLines,
+  type StatementDoc,
+} from "@coachpotato/core";
 import pdfmake from "pdfmake";
 import Roboto from "pdfmake/fonts/Roboto.js";
 
@@ -27,48 +36,118 @@ function ensureFonts() {
   fontsReady = true;
 }
 
-const BAR = "#2563eb";
-const BAR_EST = "#93c5fd";
-const HATCH = "#cbd5e1";
+// Neutral inks: nothing that reads as a utility's brand colours.
+const BAR = "#64748b";
+const BAR_CURRENT = "#1e293b";
+const BAR_EST = "#cbd5e1";
+const HATCH = "#94a3b8";
+const MUTED = "#555555";
+const WIDTH = 532; // LETTER minus the 40 pt margins
 
+interface Bar {
+  label: string;
+  value: number | null;
+  estimated?: boolean;
+  current?: boolean;
+}
+
+/** Diagonal hatching inside a rectangle (missing data is hatched, never zero). */
+function hatch(x: number, y: number, w: number, h: number): object[] {
+  const out: object[] = [];
+  for (let k = -h; k < w; k += 3) {
+    const t0 = Math.max(0, -k);
+    const t1 = Math.min(h, w - k);
+    if (t1 > t0)
+      out.push({
+        type: "line",
+        x1: x + k + t0,
+        y1: y + h - t0,
+        x2: x + k + t1,
+        y2: y + h - t1,
+        lineWidth: 0.4,
+        lineColor: HATCH,
+      });
+  }
+  return out;
+}
+
+/** Vector bars with a baseline, the top of the scale, aligned labels and a key. */
 function barChart(
-  series: { label: string; value: number | null; estimated?: boolean }[],
-  opts: { width: number; height: number; hatchNull?: boolean },
+  series: Bar[],
+  opts: { height: number; showLabel: (i: number) => boolean },
 ): Content {
-  const max = Math.max(1, ...series.map((s) => s.value ?? 0));
+  const max = Math.max(0, ...series.map((s) => s.value ?? 0));
+  const top = max > 0 ? max : 1;
   const gap = 2;
   const n = series.length;
-  const barW = Math.max(2, (opts.width - gap * (n - 1)) / n);
+  const barW = (WIDTH - gap * (n - 1)) / n;
   const canvas: object[] = [];
   series.forEach((s, i) => {
     const x = i * (barW + gap);
     if (s.value === null) {
-      if (opts.hatchNull) {
-        for (let y = 0; y < opts.height; y += 3) {
-          canvas.push({
-            type: "line",
-            x1: x,
-            y1: y,
-            x2: x + barW,
-            y2: y,
-            lineWidth: 0.5,
-            lineColor: HATCH,
-          });
-        }
-      }
+      canvas.push(...hatch(x, opts.height * 0.35, barW, opts.height * 0.65));
       return;
     }
-    const h = Math.max(1, (s.value / max) * opts.height);
+    const h = Math.max(0.5, (s.value / top) * opts.height);
     canvas.push({
       type: "rect",
       x,
       y: opts.height - h,
       w: barW,
       h,
-      color: s.estimated ? BAR_EST : BAR,
+      color: s.current ? BAR_CURRENT : s.estimated ? BAR_EST : BAR,
     });
   });
-  return { canvas, width: opts.width, height: opts.height };
+  canvas.push({
+    type: "line",
+    x1: 0,
+    y1: opts.height + 0.5,
+    x2: WIDTH,
+    y2: opts.height + 0.5,
+    lineWidth: 0.5,
+    lineColor: HATCH,
+  });
+  const kinds = [
+    ...(series.some((s) => s.current) ? [["This statement", BAR_CURRENT]] : []),
+    ["Measured", BAR],
+    ...(series.some((s) => s.estimated && s.value !== null)
+      ? [["Includes estimated hours", BAR_EST]]
+      : []),
+    ...(series.some((s) => s.value === null) ? [["No data", null]] : []),
+  ] as [string, string | null][];
+  return {
+    stack: [
+      { text: `${fmtKwh(max)} kWh`, fontSize: 6, color: MUTED, margin: [0, 0, 0, 2] },
+      { canvas, width: WIDTH, height: opts.height + 1 },
+      {
+        columns: series.map((s, i) => ({
+          width: barW,
+          text: opts.showLabel(i) ? s.label : "",
+          fontSize: 6,
+          color: MUTED,
+          alignment: "center",
+        })),
+        columnGap: gap,
+        margin: [0, 2, 0, 0],
+      },
+      {
+        columns: kinds.flatMap(([label, color]) => [
+          {
+            width: 8,
+            canvas: color
+              ? [{ type: "rect", x: 0, y: 1, w: 7, h: 5, color }]
+              : [
+                  { type: "rect", x: 0, y: 1, w: 7, h: 5, lineColor: HATCH, lineWidth: 0.4 },
+                  ...hatch(0, 1, 7, 5),
+                ],
+          },
+          { width: "auto", text: label, fontSize: 6, color: MUTED, margin: [0, 0, 8, 0] },
+        ]),
+        columnGap: 2,
+        margin: [0, 3, 0, 10],
+      },
+    ],
+  };
 }
 
 function moneyCell(cents: number): Content {
@@ -112,12 +191,7 @@ export function statementPdfDefinition(doc: StatementDoc, creationDate: Date): D
     { text: fmtCents(doc.totalCents), bold: true, alignment: "right" },
   ]);
 
-  const glance = [
-    `Use: ${doc.glance.kwh.toLocaleString("en-CA", { maximumFractionDigits: 1 })} kWh`,
-    `Average: ${doc.glance.avgPerDay.toLocaleString("en-CA", { maximumFractionDigits: 2 })} kWh/day`,
-    compareLine(doc.glance.previous),
-    compareLine(doc.glance.lastYear),
-  ].join("\n");
+  const glance = glanceLines(doc).join("\n");
 
   const page1: Content[] = [
     {
@@ -149,7 +223,7 @@ export function statementPdfDefinition(doc: StatementDoc, creationDate: Date): D
             { text: doc.number, bold: true, fontSize: 12 },
             { text: `Issued ${fmtDate(doc.issueDate)}`, fontSize: 9 },
             { text: `Due ${fmtDate(doc.dueDate)}`, fontSize: 9 },
-            { text: doc.period.label, fontSize: 9 },
+            { text: `Period: ${doc.period.label} (${doc.period.days} days)`, fontSize: 9 },
           ],
         },
       ],
@@ -162,9 +236,22 @@ export function statementPdfDefinition(doc: StatementDoc, creationDate: Date): D
         body: [
           [
             {
-              stack: [
-                { text: "Amount due", style: "muted", fontSize: 9 },
-                { text: fmtCents(doc.totalCents), fontSize: 22, bold: true },
+              columns: [
+                {
+                  width: "*",
+                  stack: [
+                    { text: "Amount due", style: "muted", fontSize: 9 },
+                    { text: fmtCents(doc.totalCents), fontSize: 22, bold: true },
+                  ],
+                },
+                {
+                  width: "auto",
+                  alignment: "right",
+                  stack: [
+                    { text: "Due by", style: "muted", fontSize: 9 },
+                    { text: fmtDate(doc.dueDate), fontSize: 14, bold: true, margin: [0, 4, 0, 0] },
+                  ],
+                },
               ],
               fillColor: "#f1f5f9",
               margin: [8, 8, 8, 8],
@@ -179,19 +266,14 @@ export function statementPdfDefinition(doc: StatementDoc, creationDate: Date): D
     { text: glance, margin: [0, 0, 0, 8], fontSize: 9 },
     { text: "13-month use", style: "h2" },
     barChart(
-      doc.monthly.map((m) => ({
+      doc.monthly.map((m, i) => ({
         label: m.label,
         value: m.kwh,
         estimated: m.estimated,
+        current: i === doc.monthly.length - 1,
       })),
-      { width: 500, height: 70 },
+      { height: 60, showLabel: () => true },
     ),
-    {
-      text: doc.monthly.map((m) => m.label.slice(0, 3)).join("  "),
-      fontSize: 7,
-      color: "#666666",
-      margin: [0, 2, 0, 10],
-    },
     { text: "Charges", style: "h2" },
     {
       table: { widths: ["*", "*", 70], body: chargesBody },
@@ -219,11 +301,18 @@ export function statementPdfDefinition(doc: StatementDoc, creationDate: Date): D
     { text: "Daily use", style: "h2" },
     barChart(
       doc.daily.map((d) => ({
-        label: d.date.slice(8),
+        label: String(Number(d.date.slice(8))),
         value: d.kwh,
         estimated: d.estimated,
       })),
-      { width: 500, height: 80, hatchNull: true },
+      {
+        height: 80,
+        // Every day when there's room, else the 1st and every 5th.
+        showLabel: (i) => {
+          const day = Number(doc.daily[i]?.date.slice(8));
+          return doc.daily.length <= 16 || day === 1 || day % 5 === 0;
+        },
+      },
     ),
     { text: "How this is calculated", style: "h2", margin: [0, 12, 0, 4] },
     ...doc.method.map((m): Content => ({ text: `• ${m}`, fontSize: 9, margin: [0, 0, 0, 3] })),
@@ -233,20 +322,14 @@ export function statementPdfDefinition(doc: StatementDoc, creationDate: Date): D
           table: {
             widths: ["*", 80, 80, 60],
             body: [
-              [
-                { text: "Period", bold: true },
-                { text: "Account", bold: true, alignment: "right" },
-                { text: "Share charged", bold: true, alignment: "right" },
-                { text: "Share", bold: true, alignment: "right" },
-              ],
-              ...doc.bills.map((b) => [
-                b.period,
-                b.accountTotalCents === null ? "—" : fmtCents(b.accountTotalCents),
-                fmtCents(b.chargedCents),
-                b.sharePct === null
-                  ? "—"
-                  : `${b.sharePct.toLocaleString("en-CA", { maximumFractionDigits: 1 })} %`,
-              ]),
+              BILL_COLUMNS.map((c, i) => ({
+                text: c,
+                bold: true,
+                alignment: i ? "right" : "left",
+              })),
+              ...billRows(doc).map((r) =>
+                r.map((c, i) => ({ text: c, alignment: i ? "right" : "left" })),
+              ),
             ],
           },
           layout: "lightHorizontalLines",
@@ -289,15 +372,6 @@ export function statementPdfDefinition(doc: StatementDoc, creationDate: Date): D
     }),
     content: [...page1, ...page2],
   };
-}
-
-function compareLine(c: StatementDoc["glance"]["previous"]): string {
-  if (c.kwh === null) return `${c.label}: —`;
-  const pct =
-    c.changePct === null
-      ? ""
-      : ` (${c.changePct > 0 ? "+" : ""}${c.changePct.toLocaleString("en-CA", { maximumFractionDigits: 0 })} %)`;
-  return `${c.label}: ${c.kwh.toLocaleString("en-CA", { maximumFractionDigits: 1 })} kWh${pct}`;
 }
 
 /** Render PDF bytes. `creationDate` is the issue instant so re-renders match stored bytes. */

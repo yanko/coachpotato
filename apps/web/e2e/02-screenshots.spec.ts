@@ -23,6 +23,8 @@ const PAGES = [
   ["settings-holidays", "/settings?tab=holidays"],
   ["settings-backups", "/settings?tab=backups"],
   ["coach", "/coach"],
+  ["statements", "/statements"],
+  ["settings-statements", "/settings?tab=statements"],
   ["users", "/users"],
   ["activity-audit", "/activity/audit"],
   ["activity-logs", "/activity/logs"],

@@ -31,6 +31,13 @@ interface StatementListItem {
   filename: string | null;
 }
 
+type FixedMode = "not_included" | "kwh_share" | "half" | "fixed_percent";
+
+interface Options {
+  defaultMonth: { from: string; to: string };
+  bills: { from: string; to: string; label: string }[];
+}
+
 interface Preview {
   id: number;
   status: string;
@@ -41,13 +48,11 @@ interface Preview {
   coachTotalCad?: number;
 }
 
-const lastCompleteMonth = () => {
-  const today = Temporal.Now.plainDateISO("America/Toronto");
-  const m = today.toPlainYearMonth().subtract({ months: 1 });
-  return {
-    from: m.toPlainDate({ day: 1 }).toString(),
-    to: m.toPlainDate({ day: m.daysInMonth }).toString(),
-  };
+/** First and last day of a `YYYY-MM` month (calendar arithmetic only, no time zones). */
+const monthDays = (ym: string) => {
+  const [y, m] = ym.split("-").map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, "0")}` };
 };
 
 export function StatementsPage() {
@@ -55,13 +60,18 @@ export function StatementsPage() {
   const qc = useQueryClient();
   const list = useQuery({
     queryKey: ["statements"],
-    queryFn: () => api.get<{ statements: StatementListItem[] }>("/api/statements"),
+    queryFn: () =>
+      api.get<{ statements: StatementListItem[]; options: Options }>("/api/statements"),
   });
   const [selected, setSelected] = useState<number | null>(null);
   const [kind, setKind] = useState<"month" | "bill" | "custom">("month");
-  const defaults = lastCompleteMonth();
-  const [from, setFrom] = useState(defaults.from);
-  const [to, setTo] = useState(defaults.to);
+  // Empty until chosen: the server's defaults (last complete month in Toronto, latest bill).
+  const [month, setMonth] = useState("");
+  const [bill, setBill] = useState("");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+  const [fixedMode, setFixedMode] = useState<FixedMode>("not_included");
+  const [fixedPercent, setFixedPercent] = useState("50");
   const [voidReason, setVoidReason] = useState("");
 
   const preview = useQuery({
@@ -75,7 +85,21 @@ export function StatementsPage() {
   };
 
   const create = useMutation({
-    mutationFn: () => api.post<StatementListItem>("/api/statements", { kind, from, to }),
+    mutationFn: () => {
+      const { from, to } = chosenPeriod();
+      return api.post<StatementListItem>("/api/statements", {
+        kind,
+        from,
+        to,
+        fixedCharge:
+          fixedMode === "not_included"
+            ? null
+            : {
+                mode: fixedMode,
+                percent: fixedMode === "fixed_percent" ? Number(fixedPercent) : null,
+              },
+      });
+    },
     onSuccess: (row) => {
       toast.success("Draft created");
       invalidate();
@@ -129,6 +153,20 @@ export function StatementsPage() {
   if (list.isError) return <LoadError error={list.error} />;
 
   const rows = list.data?.statements ?? [];
+  const options = list.data?.options;
+  const monthValue = month || options?.defaultMonth.from.slice(0, 7) || "";
+  const billValue = bill || (options?.bills[0] ? options.bills[0].from : "");
+  function chosenPeriod() {
+    if (kind === "month") return monthDays(monthValue);
+    if (kind === "bill") {
+      const b = options?.bills.find((x) => x.from === billValue);
+      return { from: b?.from ?? "", to: b?.to ?? "" };
+    }
+    return {
+      from: customFrom || options?.defaultMonth.from || "",
+      to: customTo || options?.defaultMonth.to || "",
+    };
+  }
   const current = rows.find((r) => r.id === selected) ?? null;
 
   return (
@@ -153,31 +191,95 @@ export function StatementsPage() {
                 <option value="custom">Custom range</option>
               </Select>
             </div>
+            {kind === "month" ? (
+              <div className="space-y-1">
+                <Label htmlFor="stmt-month">Month</Label>
+                <Input
+                  id="stmt-month"
+                  type="month"
+                  value={monthValue}
+                  onChange={(e) => setMonth(e.target.value)}
+                />
+              </div>
+            ) : kind === "bill" ? (
+              <div className="space-y-1">
+                <Label htmlFor="stmt-bill">Bill period</Label>
+                <Select id="stmt-bill" value={billValue} onChange={(e) => setBill(e.target.value)}>
+                  {options?.bills.length ? (
+                    options.bills.map((b) => (
+                      <option key={b.from} value={b.from}>
+                        {b.label}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="">No bills imported</option>
+                  )}
+                </Select>
+              </div>
+            ) : (
+              <>
+                <div className="space-y-1">
+                  <Label htmlFor="stmt-from">From</Label>
+                  <Input
+                    id="stmt-from"
+                    type="date"
+                    value={customFrom || options?.defaultMonth.from || ""}
+                    onChange={(e) => setCustomFrom(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="stmt-to">To</Label>
+                  <Input
+                    id="stmt-to"
+                    type="date"
+                    value={customTo || options?.defaultMonth.to || ""}
+                    onChange={(e) => setCustomTo(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
             <div className="space-y-1">
-              <Label htmlFor="stmt-from">From</Label>
-              <Input
-                id="stmt-from"
-                type="date"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-              />
+              <div className="flex items-center gap-1">
+                <Label htmlFor="stmt-fixed">Fixed charge</Label>
+                <InfoTip term="tenantFixedShare" />
+              </div>
+              <Select
+                id="stmt-fixed"
+                value={fixedMode}
+                onChange={(e) => setFixedMode(e.target.value as FixedMode)}
+              >
+                <option value="not_included">Not charged</option>
+                <option value="kwh_share">Share by kWh</option>
+                <option value="half">Half</option>
+                <option value="fixed_percent">Fixed percentage</option>
+              </Select>
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="stmt-to">To</Label>
-              <Input id="stmt-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-            </div>
+            {fixedMode === "fixed_percent" ? (
+              <div className="space-y-1">
+                <Label htmlFor="stmt-fixed-percent">Percent</Label>
+                <Input
+                  id="stmt-fixed-percent"
+                  type="number"
+                  min={0}
+                  max={100}
+                  className="w-24"
+                  value={fixedPercent}
+                  onChange={(e) => setFixedPercent(e.target.value)}
+                />
+              </div>
+            ) : null}
             <Button
               type="button"
               onClick={() => create.mutate()}
-              disabled={create.isPending}
+              disabled={create.isPending || (kind === "bill" && !options?.bills.length)}
               data-testid="statement-create"
             >
               Create draft
             </Button>
           </div>
           <p className="text-muted-foreground text-sm">
-            Issuer and tenant names are set in Settings → Statements. Tests and screenshots use
-            Sample Landlord / Sample Tenant.
+            Issuer and tenant details are set in Settings → Statements. A draft always shows the
+            current figures; issuing freezes them under the next number.
           </p>
         </section>
       ) : (
@@ -201,9 +303,9 @@ export function StatementsPage() {
                     onClick={() => setSelected(r.id)}
                     data-testid={`statement-row-${r.id}`}
                   >
-                    <span>
+                    <span className="flex min-w-0 flex-col">
                       <span className="font-medium">{r.number ?? `Draft #${r.id}`}</span>
-                      <span className="text-muted-foreground ml-2">
+                      <span className="text-muted-foreground whitespace-nowrap text-xs">
                         {r.period.from} – {r.period.to}
                       </span>
                     </span>
@@ -250,6 +352,15 @@ export function StatementsPage() {
                       onClick={() => issue.mutate(current.id)}
                     >
                       Issue
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      data-testid="statement-regenerate"
+                      disabled={preview.isFetching}
+                      onClick={() => void preview.refetch()}
+                    >
+                      Regenerate
                     </Button>
                     <Button
                       type="button"
@@ -310,6 +421,7 @@ export function StatementsPage() {
               <iframe
                 title="Statement preview"
                 className="bg-background h-[70vh] w-full rounded-lg border"
+                sandbox=""
                 srcDoc={preview.data.html}
                 data-testid="statement-preview-frame"
               />

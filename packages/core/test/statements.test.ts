@@ -4,8 +4,12 @@
 import { describe, expect, it } from "vitest";
 import type { CostRow } from "../src/analytics/statement.ts";
 import {
+  billRows,
   buildStatementDoc,
   type FixedChargeChoice,
+  fmtCents,
+  fmtSignedCents,
+  glanceLines,
   type StatementInput,
 } from "../src/statements/doc.ts";
 import {
@@ -181,6 +185,7 @@ describe("lineValues / trueUp / numbering", () => {
       {
         exact: { ...zeroLines(), off: 1 },
         cents: 100,
+        billedShare: 1,
       },
     ];
     expect(
@@ -190,6 +195,16 @@ describe("lineValues / trueUp / numbering", () => {
         billedShare: 1,
       }),
     ).toBeNull();
+    // A later change after the bill was already settled is "changed", not "estimated → billed".
+    const later = trueUp(issued, carried, {
+      lines: { ...zeroLines(), off: 11.5 },
+      totalCad: 11.5,
+      billedShare: 1,
+    });
+    expect(later?.reason).toBe("changed");
+    expect(later?.cents).toBe(50);
+    expect(later?.exact.off).toBeCloseTo(0.5, 10);
+    expect(later?.billedShare).toBe(1);
   });
 
   it("assigns the next sequence per prefix and year (voided included)", () => {
@@ -288,6 +303,7 @@ describe("buildStatementDoc", () => {
           chargedCad: 23.67,
         },
       ],
+      unbilledCad: 0,
       clampName: "Coach house",
       gapEstimation: false,
       adjustments: [],
@@ -344,7 +360,7 @@ describe("buildStatementDoc", () => {
     if (!adj) throw new Error("expected adjustment");
     const doc = buildStatementDoc(input({ adjustments: [adj] }));
     expect(doc.adjustments).toHaveLength(1);
-    expect(doc.adjustments[0]?.title).toContain("estimated → billed");
+    expect(doc.adjustments[0]?.title).toContain("estimated, now billed");
     expect(doc.totalCents).toBe(doc.chargesCents + adj.cents);
   });
 
@@ -354,5 +370,130 @@ describe("buildStatementDoc", () => {
     expect(hst?.label).toContain("HST");
     expect(hst?.label).toContain("123456789RT0001");
     expect(doc.hstNote).toBeNull();
+  });
+
+  it("keeps each adjustment's exact figures and line keys in the snapshot", () => {
+    const exact = { ...zeroLines(), delivery: 1.234, hst: 0.16 };
+    const doc = buildStatementDoc(
+      input({
+        adjustments: [
+          {
+            number: "CP-2026-001",
+            reason: "changed",
+            exact,
+            lines: [
+              { key: "delivery", cents: 123 },
+              { key: "hst", cents: 16 },
+            ],
+            cents: 139,
+            billedShare: 1,
+          },
+        ],
+      }),
+    );
+    const a = doc.adjustments[0];
+    expect(a?.reason).toBe("changed");
+    expect(a?.exact).toEqual(exact);
+    expect(a?.lines.map((l) => l.key)).toEqual(["delivery", "hst"]);
+    expect(a?.title).toContain("rates or data changed");
+    expect(JSON.parse(JSON.stringify(doc)).adjustments[0].exact.delivery).toBe(1.234);
+  });
+
+  it("words the glance lines, with — and signed changes", () => {
+    const doc = buildStatementDoc(
+      input({
+        previous: { from: "2026-10-01", to: "2026-10-31", kwh: 125 },
+        lastYear: { from: "2025-11-01", to: "2025-11-30", kwh: null },
+      }),
+    );
+    const [use, avg, prev, ly] = glanceLines(doc);
+    expect(use).toBe("Use: 100.0 kWh over 30 days");
+    expect(avg).toBe("Average: 3.33 kWh/day");
+    expect(prev).toContain("Oct 1 – Oct 31, 2026");
+    expect(prev).toContain("125.0 kWh (−20 %)");
+    expect(ly).toBe("Same period last year: —");
+    const up = glanceLines(buildStatementDoc(input()));
+    expect(up[2]).toContain("(+11 %)");
+  });
+
+  it("lists bills with the account total, usage charged, share and the unbilled rest", () => {
+    const doc = buildStatementDoc(input({ unbilledCad: 4.5 }));
+    expect(billRows(doc)).toEqual([
+      ["Nov 1 – Nov 30, 2026", "$200.00", "$23.67", "11.8 %"],
+      ["Not on a Hydro One bill yet (estimated *)", "—", "$4.50", "—"],
+    ]);
+    const none = buildStatementDoc(
+      input({
+        bills: [{ from: "2026-11-01", to: "2026-11-30", accountTotalCad: null, chargedCad: 1 }],
+      }),
+    );
+    expect(billRows(none)).toEqual([["Nov 1 – Nov 30, 2026", "—", "$1.00", "—"]]);
+  });
+
+  it("marks estimated cost and kWh with footnotes and explains them", () => {
+    const doc = buildStatementDoc(
+      input({
+        gapEstimation: true,
+        figures: row({
+          totalCad: 23.67,
+          byPeriod: SAMPLE_PERIOD,
+          billedShare: 0.4,
+          costProvenance: "estimated",
+          kwhBySource: { measured: 90, meter: 6, pattern: 4 },
+          methods: ["Bill 2026-11-01", "Table R1 from 2026-05-01"],
+        }),
+      }),
+    );
+    const off = doc.lines.find((l) => l.key === "off");
+    expect(off?.marks).toEqual(["*", "†"]);
+    expect(off?.detail).toBe("50.0 kWh × 10.00 ¢/kWh");
+    expect(doc.footnotes[0]).toContain("60 %");
+    expect(doc.footnotes[1]).toContain("10.0 kWh estimated");
+    expect(doc.method.join(" ")).toContain("10.0 kWh (10.0 %)");
+    expect(doc.method.join(" ")).toContain("Table R1 from 2026-05-01");
+    expect(doc.method.join(" ")).toContain("40 % of the kWh are priced from Hydro One bills");
+  });
+
+  it("says when gaps aren't charged and when nothing was estimated", () => {
+    const gaps = buildStatementDoc(
+      input({ figures: { ...row({ totalCad: 23.67, byPeriod: SAMPLE_PERIOD }), coverage: 0.8 } }),
+    );
+    expect(gaps.method.join(" ")).toContain("gap estimation is off");
+    expect(buildStatementDoc(input()).method.join(" ")).toContain("No hours were estimated");
+    expect(buildStatementDoc(input()).method.join(" ")).toContain(
+      "fixed monthly charge isn't shared",
+    );
+  });
+
+  it("labels the fixed-charge share per mode and leaves it out when not charged", () => {
+    const withFixed = (fixedCharge: FixedChargeChoice) =>
+      buildStatementDoc(
+        input({
+          fixedCharge,
+          figures: row({ totalCad: 33.67, byPeriod: SAMPLE_PERIOD, fixedChargeCad: 10 }),
+        }),
+      ).lines.find((l) => l.key === "fixed");
+    expect(withFixed({ mode: "kwh_share" })?.label).toContain("25.0 % of kWh");
+    expect(withFixed({ mode: "half" })?.label).toContain("half");
+    expect(withFixed({ mode: "fixed_percent", percent: 30 })?.label).toContain("30 %");
+    expect(withFixed({ mode: "kwh_share" })?.cents).toBe(1000);
+    expect(withFixed({ mode: "not_included" })).toBeUndefined();
+  });
+
+  it("falls back to neutral names until the settings are filled in", () => {
+    const doc = buildStatementDoc(
+      input({
+        issuer: { name: null, address: "", contact: "" },
+        tenant: { name: "  ", unit: "", address: "" },
+      }),
+    );
+    expect(doc.issuer.name).toBe("the landlord");
+    expect(doc.tenant.name).toBe("the tenant");
+  });
+
+  it("formats cents with a true minus sign and an explicit plus", () => {
+    expect(fmtCents(-123456)).toBe("−$1,234.56");
+    expect(fmtSignedCents(250)).toBe("+$2.50");
+    expect(fmtSignedCents(-5)).toBe("−$0.05");
   });
 });

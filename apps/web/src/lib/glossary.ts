@@ -323,6 +323,12 @@ export const GLOSSARY = {
     short:
       "The account's daily fixed delivery charge for the period. Split as chosen in Settings → Coach house, or shown separately.",
   },
+  tenantFixedShare: {
+    group: "Coach house",
+    term: "Fixed charge on a statement",
+    short:
+      "Off unless chosen for this statement: the coach house's part of the account's fixed monthly delivery charge (with OER and HST), split by kWh, in half or by a fixed percentage.",
+  },
   tenantStatement: {
     group: "Coach house",
     term: "Tenant statement",

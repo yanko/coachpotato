@@ -1,5 +1,5 @@
 /**
- * Tenant statements: create → preview → issue → download (SPEC §4.16 AC).
+ * Tenant statements: create → preview → issue → download, void → re-issue (SPEC §4.16 AC).
  * Uses Sample Landlord / Sample Tenant (never real PII).
  */
 import { expect, test } from "@playwright/test";
@@ -34,11 +34,18 @@ test.describe("tenant statements", () => {
     await page.goto("/statements");
     await expect(page.getByRole("heading", { name: "Statements", exact: true })).toBeVisible();
 
-    // Default period is last complete month; synthetic fixture covers 2026.
+    // A fixed month inside the synthetic data (the default, the last complete month, moves
+    // with the calendar).
+    await expect(page.getByLabel("Month")).not.toHaveValue("");
+    await page.getByLabel("Month").fill("2026-04");
+    await expect(page.getByLabel("Fixed charge", { exact: true })).toHaveValue("not_included");
     await page.getByTestId("statement-create").click();
-    await expect(page.getByTestId("statement-preview-frame")).toBeVisible({ timeout: 30_000 });
-    const frame = page.getByTestId("statement-preview-frame");
-    await expect(frame).toBeVisible();
+    const frame = page.frameLocator('[data-testid="statement-preview-frame"]');
+    await expect(frame.getByText("April 2026").first()).toBeVisible({ timeout: 30_000 });
+    await expect(frame.getByText("Sample Tenant")).toBeVisible();
+    await expect(frame.getByText(/This is not a bill from Hydro One/)).toBeVisible();
+    await expect(frame.getByText("Hydro One bills referenced")).toBeVisible();
+    await page.getByTestId("statement-regenerate").click();
 
     await page.getByTestId("statement-issue").click();
     await expect(page.getByTestId("statement-download")).toBeVisible({ timeout: 60_000 });
@@ -47,6 +54,23 @@ test.describe("tenant statements", () => {
       page.waitForEvent("download"),
       page.getByTestId("statement-download").click(),
     ]);
-    expect(download.suggestedFilename()).toMatch(/^coach-house-statement-CP-\d{4}-\d{3}\.pdf$/);
+    const first = download.suggestedFilename();
+    expect(first).toMatch(/^coach-house-statement-CP-\d{4}-\d{3}\.pdf$/);
+
+    // Void with a reason, then re-issue under a new number.
+    await page.getByLabel("Void reason").fill("Issued for the wrong period");
+    await page.getByTestId("statement-void").click();
+    await expect(page.getByTestId("statement-reissue")).toBeVisible();
+    await page.getByTestId("statement-reissue").click();
+    await expect(page.getByTestId("statement-issue")).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId("statement-issue").click();
+    await expect(page.getByTestId("statement-download")).toBeVisible({ timeout: 60_000 });
+    const [second] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByTestId("statement-download").click(),
+    ]);
+    expect(second.suggestedFilename()).toMatch(/^coach-house-statement-CP-\d{4}-\d{3}\.pdf$/);
+    expect(second.suggestedFilename()).not.toBe(first);
+    await expect(page.getByText("void", { exact: true })).toBeVisible();
   });
 });

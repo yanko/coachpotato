@@ -1,172 +1,525 @@
 /**
- * Tenant statements (SPEC §4.16): reconcile to coach, issue/void/re-issue, immutability, PDF text.
+ * Tenant statements (SPEC §4.16): reconciliation to the Coach page, the bills table, true-up,
+ * void / re-issue, immutability, numbering and the PDF's text. Synthetic data and names only.
  */
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import { billRows, fmtCents, glanceLines, type StatementDoc } from "@coachpotato/core";
 import { extractText } from "unpdf";
 import { beforeAll, describe, expect, it } from "vitest";
+import { renderStatementPdf } from "../src/statements/pdf.ts";
 import { fixture, makeApp, type Session, setupAdmin, upload } from "./helpers.ts";
 
 type App = Awaited<ReturnType<typeof makeApp>>["app"];
+interface Ctx {
+  app: App;
+  s: Session;
+}
+interface Preview {
+  id: number;
+  status: string;
+  number: string | null;
+  doc: StatementDoc;
+  live: boolean;
+  coachTotalCad?: number;
+  reissueOfId: number | null;
+  pdfSha256: string | null;
+}
 
-let app: App;
-let s: Session;
-const monthFrom = "2026-01-01";
-const monthTo = "2026-01-31";
+const NAMES = [
+  ["statements.issuerName", "Sample Landlord"],
+  ["statements.tenantName", "Sample Tenant"],
+  ["statements.issuerAddress", "1 Sample St"],
+  ["statements.tenantAddress", "1 Sample St, coach house"],
+  ["statements.payment", "E-transfer to landlord@example.test"],
+] as const;
 
-beforeAll(async () => {
-  ({ app } = await makeApp());
-  s = await setupAdmin(app);
-  await upload(app, s, [
-    { name: "HH.CSV", bytes: fixture("HH.CSV") },
-    { name: "gb.xml", bytes: fixture("green-button.synthetic.xml") },
-  ]);
+async function setup(files: string[]): Promise<Ctx> {
+  const { app } = await makeApp();
+  const s = await setupAdmin(app);
+  await upload(
+    app,
+    s,
+    files.map((f) => ({
+      name: f === "green-button.synthetic.xml" ? "gb.xml" : f,
+      bytes: fixture(f),
+    })),
+  );
   const sensors = (await app.inject({ url: "/api/sensors", headers: s.headers })).json()
     .sensors as { id: number; kind: string }[];
-  const clampId = sensors.find((x) => x.kind === "ct")?.id;
   await app.inject({
     method: "POST",
-    url: `/api/sensors/${clampId}/clock`,
+    url: `/api/sensors/${sensors.find((x) => x.kind === "ct")?.id}/clock`,
     headers: s.headers,
     payload: { clockMode: "fixed_offset", clockOffsetMinutes: -240 },
   });
-  for (const [key, value] of [
-    ["statements.issuerName", "Sample Landlord"],
-    ["statements.tenantName", "Sample Tenant"],
-    ["statements.issuerAddress", "1 Sample St"],
-    ["statements.tenantAddress", "1 Sample St"],
-    ["statements.payment", "E-transfer to sample@example.test"],
-  ] as const) {
-    await app.inject({
-      method: "PUT",
-      url: `/api/settings/${key}`,
-      headers: s.headers,
-      payload: { value },
-    });
-  }
-}, 60_000);
+  for (const [key, value] of NAMES) await setting({ app, s }, key, value);
+  return { app, s };
+}
 
-const hdr = () => s.headers;
-const coachTotal = async (from: string, to: string) => {
-  const r = await app.inject({
-    url: `/api/coach?from=${from}&to=${to}&by=month`,
-    headers: hdr(),
+async function setting(c: Ctx, key: string, value: unknown) {
+  const r = await c.app.inject({
+    method: "PUT",
+    url: `/api/settings/${key}`,
+    headers: c.s.headers,
+    payload: { value },
   });
-  expect(r.statusCode).toBe(200);
-  return r.json().statement.total as { totalCad: number };
-};
+  expect(r.statusCode, r.body).toBe(200);
+}
 
-describe("statements lifecycle", () => {
-  it("reconciles issued PDF totals to /api/coach to the cent", async () => {
-    const coach = await coachTotal(monthFrom, monthTo);
-    const draft = await app.inject({
+const api = (c: Ctx) => ({
+  async draft(body: Record<string, unknown>) {
+    const r = await c.app.inject({
       method: "POST",
       url: "/api/statements",
-      headers: hdr(),
-      payload: { kind: "month", from: monthFrom, to: monthTo },
+      headers: c.s.headers,
+      payload: body,
     });
-    expect(draft.statusCode, draft.body).toBe(201);
-    const id = draft.json().id as number;
-
-    const prev = await app.inject({ url: `/api/statements/${id}/preview`, headers: hdr() });
-    expect(prev.statusCode, prev.body).toBe(200);
-    const live = prev.json();
-    expect(live.doc.figures.totalCad).toBeCloseTo(coach.totalCad, 10);
-    expect(live.doc.chargesCents).toBe(Math.round(coach.totalCad * 100));
-
-    const issued = await app.inject({
+    expect(r.statusCode, r.body).toBe(201);
+    return r.json().id as number;
+  },
+  async preview(id: number) {
+    const r = await c.app.inject({ url: `/api/statements/${id}`, headers: c.s.headers });
+    expect(r.statusCode, r.body).toBe(200);
+    return r.json() as Preview;
+  },
+  async issue(id: number) {
+    const r = await c.app.inject({
       method: "POST",
       url: `/api/statements/${id}/issue`,
-      headers: hdr(),
+      headers: c.s.headers,
     });
-    expect(issued.statusCode, issued.body).toBe(200);
-    const body = issued.json();
-    expect(body.number).toMatch(/^CP-\d{4}-\d{3}$/);
-    expect(body.totalCents).toBe(Math.round(coach.totalCad * 100));
-    expect(body.pdfSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(r.statusCode, r.body).toBe(200);
+    return r.json() as Preview;
+  },
+  async void(id: number, reason = "Issued for the wrong period") {
+    const r = await c.app.inject({
+      method: "POST",
+      url: `/api/statements/${id}/void`,
+      headers: c.s.headers,
+      payload: { reason },
+    });
+    expect(r.statusCode, r.body).toBe(200);
+  },
+  async download(id: number) {
+    const r = await c.app.inject({ url: `/api/statements/${id}/download`, headers: c.s.headers });
+    expect(r.statusCode).toBe(200);
+    return r;
+  },
+  async coach(query: string) {
+    const r = await c.app.inject({ url: `/api/coach?${query}`, headers: c.s.headers });
+    expect(r.statusCode, r.body).toBe(200);
+    return r.json().statement as {
+      total: { totalCad: number; usageAllInCad: number; kwh: number };
+      rows: { key: string; kwh: number }[];
+    };
+  },
+});
 
-    const dl = await app.inject({ url: `/api/statements/${id}/download`, headers: hdr() });
-    expect(dl.statusCode).toBe(200);
-    expect(dl.headers["content-type"]).toContain("pdf");
-    const bytes = Buffer.from(dl.rawPayload);
-    expect(createHash("sha256").update(bytes).digest("hex")).toBe(body.pdfSha256);
+const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+const pages = async (b: Uint8Array) =>
+  (await extractText(new Uint8Array(b), { mergePages: false })).text as string[];
+/** Characters in the document the embedded Roboto can't draw (they'd print as boxes). */
+function missingGlyphs(doc: StatementDoc): string[] {
+  const req = createRequire(import.meta.url);
+  const pdfmake = req.resolve("pdfmake");
+  const fontkit = req(req.resolve("fontkit", { paths: [pdfmake] })) as {
+    openSync: (p: string) => { hasGlyphForCodePoint: (c: number) => boolean };
+  };
+  const fonts = ["Regular", "Medium", "Italic"].map((w) =>
+    fontkit.openSync(req.resolve(`pdfmake/fonts/Roboto/Roboto-${w}.ttf`)),
+  );
+  const text: string[] = [];
+  const walk = (v: unknown) => {
+    if (typeof v === "string") text.push(v);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  walk(doc);
+  const chars = new Set([
+    ...text.join(""),
+    ...glanceLines(doc).join(""),
+    ...billRows(doc).flat().join(""),
+  ]);
+  return [...chars].filter(
+    (ch) => ch.trim() && !fonts.every((f) => f.hasGlyphForCodePoint(ch.codePointAt(0) as number)),
+  );
+}
 
-    const { text } = await extractText(new Uint8Array(bytes), { mergePages: true });
-    const joined = Array.isArray(text) ? text.join("\n") : String(text);
-    expect(joined).toContain(body.number);
-    expect(joined).toContain("Sample Landlord");
-    expect(joined).toContain("Sample Tenant");
-    expect(joined).toContain("not a bill from Hydro One");
-    expect(joined).toMatch(/Amount due/i);
+const torontoYear = () => Temporal.Now.plainDateISO("America/Toronto").year;
+
+describe("statements: reconciliation, bills table, lifecycle (meter + bills Jan–Apr 2026)", () => {
+  let c: Ctx;
+  let a: ReturnType<typeof api>;
+  let jan: Preview;
+  let febBill: Preview;
+  beforeAll(async () => {
+    c = await setup(["HH.CSV", "green-button.synthetic.xml"]);
+    a = api(c);
+  }, 60_000);
+
+  it("issues a month whose PDF total and lines reconcile to /api/coach to the cent", async () => {
+    const coach = await a.coach("from=2026-01-01&to=2026-01-31&by=month");
+    const id = await a.draft({ kind: "month", from: "2026-01-01", to: "2026-01-31" });
+    const live = await a.preview(id);
+    expect(live.live).toBe(true);
+    expect(live.doc.figures.totalCad).toBeCloseTo(coach.total.totalCad, 10);
+    expect(live.doc.chargesCents).toBe(Math.round(coach.total.totalCad * 100));
+    expect(live.doc.lines.reduce((s, l) => s + l.cents, 0)).toBe(live.doc.chargesCents);
+
+    jan = await a.issue(id);
+    expect(jan.number).toBe(`CP-${torontoYear()}-001`);
+    expect(jan.doc.totalCents).toBe(Math.round(coach.total.totalCad * 100));
+    const dl = await a.download(id);
+    expect(dl.headers["content-disposition"]).toBe(
+      `attachment; filename="coach-house-statement-${jan.number}.pdf"`,
+    );
+    expect(sha(dl.rawPayload)).toBe(jan.pdfSha256);
+
+    const text = await pages(dl.rawPayload);
+    expect(text.length).toBeGreaterThanOrEqual(2);
+    text.forEach((t, i) => {
+      expect(t).toContain("This is not a bill from Hydro One.");
+      expect(t).toContain("Prepared by Sample Landlord");
+      expect(t).toContain(`${jan.number} · Page ${i + 1}/${text.length}`);
+    });
+    const all = text.join("\n");
+    for (const l of jan.doc.lines) expect(all).toContain(fmtCents(l.cents));
+    expect(all).toContain(fmtCents(jan.doc.totalCents));
+    expect(all).toContain("Sample Tenant");
+    expect(all).toContain("Includes HST paid to Hydro One");
+    expect(all).toContain("How this is calculated");
   });
 
-  it("refuses overlapping issued periods and allows void → re-issue", async () => {
-    const draft = await app.inject({
+  it("reconciles a bill period to the Coach page grouped by bill", async () => {
+    const list = (await c.app.inject({ url: "/api/statements", headers: c.s.headers })).json();
+    expect(list.options.bills.map((b: { from: string }) => b.from)).toEqual([
+      "2026-04-01",
+      "2026-03-02",
+      "2026-02-01",
+      "2026-01-01",
+    ]);
+    const coach = await a.coach("from=2026-02-01&to=2026-03-01&by=bill");
+    const id = await a.draft({ kind: "bill", from: "2026-02-01", to: "2026-03-01" });
+    febBill = await a.issue(id);
+    expect(febBill.doc.totalCents).toBe(Math.round(coach.total.totalCad * 100));
+    expect(febBill.doc.period.label).toBe("Bill period Feb 1 – Mar 1, 2026");
+    const all = (await pages((await a.download(id)).rawPayload)).join("\n");
+    expect(all).toContain(fmtCents(febBill.doc.totalCents));
+  });
+
+  it("reconciles a custom range", async () => {
+    const coach = await a.coach("from=2026-06-10&to=2026-06-24&by=month");
+    const p = await a.preview(
+      await a.draft({ kind: "custom", from: "2026-06-10", to: "2026-06-24" }),
+    );
+    expect(p.doc.chargesCents).toBe(Math.round(coach.total.totalCad * 100));
+    expect(p.doc.daily).toHaveLength(15);
+  });
+
+  it("charges no fixed share by default, and the chosen share when a draft overrides it", async () => {
+    await setting(c, "coach.fixedCharge", { mode: "kwh_share" });
+    const withShare = await a.coach("from=2026-07-01&to=2026-07-31&by=month");
+    const over = await a.preview(
+      await a.draft({
+        kind: "month",
+        from: "2026-07-01",
+        to: "2026-07-31",
+        fixedCharge: { mode: "kwh_share" },
+      }),
+    );
+    expect(over.doc.chargesCents).toBe(Math.round(withShare.total.totalCad * 100));
+    expect(over.doc.lines.some((l) => l.key === "fixed" && l.cents > 0)).toBe(true);
+
+    // The coach setting says kwh_share, but a statement without an override charges none.
+    const plain = await a.preview(
+      await a.draft({ kind: "month", from: "2026-07-01", to: "2026-07-31" }),
+    );
+    await setting(c, "coach.fixedCharge", { mode: "not_included" });
+    const without = await a.coach("from=2026-07-01&to=2026-07-31&by=month");
+    expect(plain.doc.chargesCents).toBe(Math.round(without.total.totalCad * 100));
+    expect(plain.doc.lines.some((l) => l.key === "fixed")).toBe(false);
+    expect(over.doc.chargesCents).toBeGreaterThan(plain.doc.chargesCents);
+  });
+
+  it("refuses a bill period that isn't an imported bill, and a reversed range", async () => {
+    for (const payload of [
+      { kind: "bill", from: "2026-06-01", to: "2026-06-30" },
+      { kind: "custom", from: "2026-06-30", to: "2026-06-01" },
+    ]) {
+      const r = await c.app.inject({
+        method: "POST",
+        url: "/api/statements",
+        headers: c.s.headers,
+        payload,
+      });
+      expect(r.statusCode).toBe(400);
+    }
+  });
+
+  it("lists the bills a month touches with their totals, and the unbilled rest", async () => {
+    const coach = await a.coach("from=2026-03-01&to=2026-03-31&by=month");
+    const mar = await a.preview(
+      await a.draft({ kind: "month", from: "2026-03-01", to: "2026-03-31" }),
+    );
+    expect(mar.doc.bills.map((b) => b.period)).toEqual([
+      "Feb 1 – Mar 1, 2026",
+      "Mar 2 – Mar 31, 2026",
+    ]);
+    for (const b of mar.doc.bills) {
+      expect(b.accountTotalCents).toBeGreaterThan(0);
+      expect(b.sharePct).toBeGreaterThan(0);
+    }
+    const charged =
+      mar.doc.bills.reduce((s, b) => s + b.chargedCents, 0) + (mar.doc.unbilledCents ?? 0);
+    expect(Math.abs(charged - Math.round(coach.total.usageAllInCad * 100))).toBeLessThanOrEqual(2);
+
+    const may = await a.preview(
+      await a.draft({ kind: "month", from: "2026-05-01", to: "2026-05-31" }),
+    );
+    const mayCoach = await a.coach("from=2026-05-01&to=2026-05-31&by=month");
+    expect(may.doc.bills).toEqual([]);
+    expect(may.doc.unbilledCents).toBe(Math.round(mayCoach.total.usageAllInCad * 100));
+    expect(may.doc.footnotes.join(" ")).toContain("aren't on a Hydro One bill yet");
+  });
+
+  it("draws daily bars that add up to the period's kWh, and compares like the Coach page", async () => {
+    const mar = await a.preview(
+      await a.draft({ kind: "month", from: "2026-03-01", to: "2026-03-31" }),
+    );
+    const daily = mar.doc.daily.reduce((s, d) => s + (d.kwh ?? 0), 0);
+    expect(daily).toBeCloseTo(mar.doc.glance.kwh, 6);
+    expect(mar.doc.daily).toHaveLength(31);
+
+    const feb = await a.coach("from=2026-02-01&to=2026-02-28&by=month");
+    expect(mar.doc.glance.previous).toMatchObject({ from: "2026-02-01", to: "2026-02-28" });
+    expect(mar.doc.glance.previous.kwh).toBeCloseTo(feb.total.kwh, 6);
+    expect(mar.doc.glance.lastYear.kwh).toBeNull();
+    expect(mar.doc.monthly).toHaveLength(13);
+    expect(mar.doc.monthly.at(-1)?.month).toBe("2026-03");
+    expect(mar.doc.monthly[0]?.kwh).toBeNull();
+  });
+
+  it("refuses an overlapping issue, voids with a reason, and re-issues under a new number", async () => {
+    const dup = await a.draft({ kind: "month", from: "2026-01-01", to: "2026-01-31" });
+    const overlap = await c.app.inject({
       method: "POST",
-      url: "/api/statements",
-      headers: hdr(),
-      payload: { kind: "month", from: monthFrom, to: monthTo },
-    });
-    expect(draft.statusCode).toBe(201);
-    const overlap = await app.inject({
-      method: "POST",
-      url: `/api/statements/${draft.json().id}/issue`,
-      headers: hdr(),
+      url: `/api/statements/${dup}/issue`,
+      headers: c.s.headers,
     });
     expect(overlap.statusCode).toBe(409);
 
-    const list = (await app.inject({ url: "/api/statements", headers: hdr() })).json()
-      .statements as { id: number; status: string; number: string | null }[];
-    const issued = list.find((r) => r.status === "issued");
-    expect(issued).toBeTruthy();
-
-    const voided = await app.inject({
+    const short = await c.app.inject({
       method: "POST",
-      url: `/api/statements/${issued?.id}/void`,
-      headers: hdr(),
-      payload: { reason: "Wrong period for the tenant" },
+      url: `/api/statements/${jan.id}/void`,
+      headers: c.s.headers,
+      payload: { reason: "x" },
     });
-    expect(voided.statusCode, voided.body).toBe(200);
-    expect(voided.json().status).toBe("void");
+    expect(short.statusCode).toBe(400);
+    await a.void(jan.id);
+    const voided = await a.preview(jan.id);
+    expect(voided.status).toBe("void");
+    expect(voided.doc.totalCents).toBe(jan.doc.totalCents);
+    expect(sha((await a.download(jan.id)).rawPayload)).toBe(jan.pdfSha256);
 
-    // Immutability: cannot change the snapshot after void.
-    const db = app.db;
-    expect(() =>
-      db.$client.prepare(`UPDATE statements SET snapshot_json = '{}' WHERE id = ?`).run(issued?.id),
-    ).toThrow(/immutable/);
-
-    const re = await app.inject({
+    const re = await c.app.inject({
       method: "POST",
-      url: `/api/statements/${issued?.id}/reissue`,
-      headers: hdr(),
+      url: `/api/statements/${jan.id}/reissue`,
+      headers: c.s.headers,
     });
     expect(re.statusCode).toBe(201);
-    const newId = re.json().id as number;
-    const again = await app.inject({
-      method: "POST",
-      url: `/api/statements/${newId}/issue`,
-      headers: hdr(),
-    });
-    expect(again.statusCode, again.body).toBe(200);
-    expect(again.json().number).not.toBe(issued?.number);
+    expect(re.json().reissueOfId).toBe(jan.id);
+    const again = await a.issue(re.json().id);
+    expect(again.number).not.toBe(jan.number);
+    expect(again.number).not.toBe(febBill.number);
+    expect(again.doc.totalCents).toBe(jan.doc.totalCents);
   });
 
-  it("audits personal settings without values", async () => {
-    await app.inject({
-      method: "PUT",
-      url: "/api/settings/statements.issuerName",
-      headers: hdr(),
-      payload: { value: "Secret Name Should Not Appear" },
+  it("keeps an issued snapshot and PDF unchanged after a rate change, a re-import and a rebuild", async () => {
+    const row = () =>
+      c.app.db.$client
+        .prepare(
+          "SELECT snapshot_json, pdf_sha256, hex(pdf_blob) AS pdf FROM statements WHERE id = ?",
+        )
+        .get(febBill.id) as { snapshot_json: string; pdf_sha256: string; pdf: string };
+    const before = row();
+    const hst = (await c.app.inject({ url: "/api/settings", headers: c.s.headers })).json()
+      .settings["tariff.hst"].value as { percent: number }[];
+
+    await setting(
+      c,
+      "tariff.hst",
+      hst.map((r) => ({ ...r, percent: 5 })),
+    );
+    await upload(c.app, c.s, [
+      { name: "gb-again.xml", bytes: fixture("green-button.synthetic.xml") },
+    ]);
+    const rebuilt = await c.app.inject({
+      method: "POST",
+      url: "/api/maintenance/rebuild",
+      headers: c.s.headers,
+      payload: { confirm: true },
     });
-    const audit = await app.inject({ url: "/api/audit?limit=20", headers: hdr() });
+    expect(rebuilt.statusCode, rebuilt.body).toBe(200);
+    expect(row()).toEqual(before);
+    expect((await a.preview(febBill.id)).doc).toEqual(JSON.parse(before.snapshot_json));
+    expect(sha((await a.download(febBill.id)).rawPayload)).toBe(before.pdf_sha256);
+    await setting(c, "tariff.hst", hst);
+
+    const db = c.app.db.$client;
+    for (const sql of [
+      "UPDATE statements SET status = 'draft' WHERE id = ?",
+      "UPDATE statements SET snapshot_json = '{}' WHERE id = ?",
+      "UPDATE statements SET pdf_sha256 = 'x' WHERE id = ?",
+      "DELETE FROM statements WHERE id = ?",
+    ])
+      expect(() => db.prepare(sql).run(febBill.id), sql).toThrow();
+    expect(() =>
+      db.prepare("UPDATE statements SET void_reason = 'changed' WHERE id = ?").run(jan.id),
+    ).toThrow(/immutable/);
+    expect(() =>
+      db.prepare("UPDATE statements SET status = 'issued' WHERE id = ?").run(jan.id),
+    ).toThrow(/only moves/);
+  });
+
+  it("re-renders a snapshot to the same PDF bytes (the issue time is the creation date)", async () => {
+    const doc = (await a.preview(febBill.id)).doc;
+    expect(doc.issuedAt).not.toBeNull();
+    const again = await renderStatementPdf(doc, new Date(doc.issuedAt as string));
+    expect(again.sha256).toBe(febBill.pdfSha256);
+  });
+
+  it("numbers per prefix and year, after every number used", async () => {
+    const year = torontoYear();
+    const snap = JSON.stringify({
+      adjustments: [],
+      totalCents: 100,
+      figures: { lines: {}, totalCents: 100, billedShare: 1 },
+    });
+    const ins = c.app.db.$client.prepare(
+      `INSERT INTO statements (status, kind, period_from, period_to, number, snapshot_json, pdf_blob,
+        pdf_sha256, created_at, created_by, updated_at, updated_by)
+       VALUES ('issued', 'month', ?, ?, ?, ?, x'00', 'x', 'x', 'x', 'x', 'x')`,
+    );
+    ins.run("2020-01-01", "2020-01-31", `CP-${year}-007`, snap);
+    ins.run("2020-02-01", "2020-02-29", `CP-${year - 1}-050`, snap);
+    const aug = await a.issue(
+      await a.draft({ kind: "month", from: "2026-08-01", to: "2026-08-31" }),
+    );
+    expect(aug.number).toBe(`CP-${year}-008`);
+    await setting(c, "statements.prefix", "XY");
+    const sep = await a.issue(
+      await a.draft({ kind: "month", from: "2026-09-01", to: "2026-09-30" }),
+    );
+    expect(sep.number).toBe(`XY-${year}-001`);
+    await setting(c, "statements.prefix", "CP");
+  });
+
+  it("gives two statements issued at once different numbers", async () => {
+    const ids = [
+      await a.draft({ kind: "month", from: "2026-10-01", to: "2026-10-31" }),
+      await a.draft({ kind: "month", from: "2026-11-01", to: "2026-11-30" }),
+    ];
+    const out = await Promise.all(
+      ids.map((id) =>
+        c.app.inject({ method: "POST", url: `/api/statements/${id}/issue`, headers: c.s.headers }),
+      ),
+    );
+    for (const r of out) expect(r.statusCode, r.body).toBe(200);
+    const numbers = out.map((r) => r.json().number as string);
+    expect(new Set(numbers).size).toBe(2);
+  });
+
+  it("needs the issuer and tenant names to issue", async () => {
+    await setting(c, "statements.tenantName", "");
+    const id = await a.draft({ kind: "month", from: "2026-12-01", to: "2026-12-10" });
+    const r = await c.app.inject({
+      method: "POST",
+      url: `/api/statements/${id}/issue`,
+      headers: c.s.headers,
+    });
+    expect(r.statusCode).toBe(400);
+    expect(r.json().error).toContain("tenant name");
+    await setting(c, "statements.tenantName", "Sample Tenant");
+  });
+
+  it("audits personal settings without their values", async () => {
+    await setting(c, "statements.tenantName", "Secret Name");
+    const audit = await c.app.inject({ url: "/api/audit?limit=50", headers: c.s.headers });
     expect(audit.statusCode).toBe(200);
-    const rows = audit.json().entries as {
-      entityId: string;
-      after: unknown;
-      before: unknown;
-    }[];
-    const hit = rows.find((r) => r.entityId === "statements.issuerName");
-    expect(hit).toBeTruthy();
+    const hit = (audit.json().entries as { entityId: string; after: unknown }[]).find(
+      (e) => e.entityId === "statements.tenantName",
+    );
     expect(JSON.stringify(hit)).not.toContain("Secret Name");
     expect(hit?.after).toEqual({ set: true });
+    await setting(c, "statements.tenantName", "Sample Tenant");
+  });
+});
+
+describe("statements: true-up (TS-4)", () => {
+  let c: Ctx;
+  let a: ReturnType<typeof api>;
+  beforeAll(async () => {
+    // The clamp alone first: April is priced from the published rates (estimated).
+    c = await setup(["HH.CSV"]);
+    a = api(c);
+  }, 60_000);
+
+  it("adjusts an estimated statement once its bill arrives, once, and again after a void", async () => {
+    const apr = await a.issue(
+      await a.draft({ kind: "month", from: "2026-04-01", to: "2026-04-30" }),
+    );
+    expect(apr.doc.figures.billedShare).toBe(0);
+    expect(apr.doc.lines.find((l) => l.key === "off")?.marks).toContain("*");
+
+    await upload(c.app, c.s, [{ name: "gb.xml", bytes: fixture("green-button.synthetic.xml") }]);
+    const aprNow = await a.coach("from=2026-04-01&to=2026-04-30&by=month");
+    const mayId = await a.draft({ kind: "month", from: "2026-05-01", to: "2026-05-31" });
+    const may = await a.preview(mayId);
+    expect(may.doc.adjustments).toHaveLength(1);
+    const adj = may.doc.adjustments[0] as StatementDoc["adjustments"][number];
+    expect(adj.number).toBe(apr.number);
+    expect(adj.reason).toBe("estimated_to_billed");
+    expect(adj.title).toBe(`Adjustment for statement ${apr.number} (estimated, now billed)`);
+    expect(adj.cents).toBe(Math.round(aprNow.total.totalCad * 100) - apr.doc.totalCents);
+    expect(adj.cents).not.toBe(0);
+    expect(adj.lines.reduce((s, l) => s + l.cents, 0)).toBe(adj.cents);
+    expect(may.doc.totalCents).toBe(may.doc.chargesCents + adj.cents);
+
+    const issuedMay = await a.issue(mayId);
+    expect(missingGlyphs(issuedMay.doc)).toEqual([]);
+    const all = (await pages((await a.download(mayId)).rawPayload)).join("\n");
+    expect(all).toContain(`Adjustment for statement ${apr.number}`);
+    expect(all).toContain(fmtCents(issuedMay.doc.totalCents));
+
+    // Settled: June carries nothing for April.
+    const junId = await a.draft({ kind: "month", from: "2026-06-01", to: "2026-06-30" });
+    expect((await a.preview(junId)).doc.adjustments).toEqual([]);
+
+    // A rate change moves May's (estimated) figures: June adjusts May, not April again.
+    const oer = (await c.app.inject({ url: "/api/settings", headers: c.s.headers })).json()
+      .settings["tariff.oer"].value as { percent: number }[];
+    await setting(
+      c,
+      "tariff.oer",
+      oer.map((r) => ({ ...r, percent: 0 })),
+    );
+    const june = (await a.preview(junId)).doc;
+    const mayAdj = june.adjustments.find((x) => x.number === issuedMay.number);
+    expect(mayAdj?.reason).toBe("changed");
+    expect(mayAdj?.title).toContain("rates or data changed");
+    expect(mayAdj?.lines.find((l) => l.key === "oer")?.cents).toBeGreaterThan(0);
+    // OER applies to billed hours too, so April moves again: "changed" this time, since its
+    // bill was already settled.
+    expect(june.adjustments.find((x) => x.number === apr.number)?.reason).toBe("changed");
+    await setting(c, "tariff.oer", oer);
+    expect((await a.preview(junId)).doc.adjustments).toEqual([]);
+
+    // Voiding May drops the adjustment it carried, so June carries April's again.
+    await a.void(mayId);
+    const again = (await a.preview(junId)).doc.adjustments;
+    expect(again.map((x) => x.number)).toEqual([apr.number]);
+    expect(again[0]?.cents).toBe(adj.cents);
+    expect(again[0]?.reason).toBe("estimated_to_billed");
   });
 });

@@ -4,6 +4,8 @@
 import { describe, expect, it } from "vitest";
 import type { CostRow } from "../src/analytics/statement.ts";
 import {
+  addressLines,
+  BILL_COLUMNS,
   billRows,
   buildStatementDoc,
   type FixedChargeChoice,
@@ -27,11 +29,13 @@ import {
   fmtDate,
   lastCompleteMonth,
   lastYearRange,
+  monthInitials,
   monthRange,
   monthsEnding,
   overlaps,
   periodLabel,
   previousRange,
+  shortRange,
 } from "../src/statements/periods.ts";
 
 /** Minimal coach total row for document / money tests. */
@@ -416,18 +420,99 @@ describe("buildStatementDoc", () => {
     expect(up[2]).toContain("(+11 %)");
   });
 
-  it("lists bills with the account total, usage charged, share and the unbilled rest", () => {
-    const doc = buildStatementDoc(input({ unbilledCad: 4.5 }));
+  it("lists bills with the dates covered, the bill total, the amount charged and the rest", () => {
+    const doc = buildStatementDoc(
+      input({
+        unbilledCad: 4.5,
+        bills: [
+          { from: "2026-10-15", to: "2026-11-05", accountTotalCad: 200, chargedCad: 5 },
+          { from: "2026-11-06", to: "2026-11-20", accountTotalCad: 150, chargedCad: 14.17 },
+        ],
+      }),
+    );
     expect(billRows(doc)).toEqual([
-      ["Nov 1 – Nov 30, 2026", "$200.00", "$23.67", "11.8 %"],
-      ["Not on a Hydro One bill yet (estimated *)", "—", "$4.50", "—"],
+      ["Oct 15 – Nov 5, 2026", "Nov 1–5, 5 of 22 days", "$200.00", "$5.00"],
+      ["Nov 6 – Nov 20, 2026", "All 15 days", "$150.00", "$14.17"],
+      ["Not on a Hydro One bill yet (estimated *)", "Nov 21–30, 10 days", "—", "$4.50"],
+    ]);
+    expect(doc.bills[0]).toMatchObject({ coveredDays: 5, billDays: 22 });
+    expect(BILL_COLUMNS).toEqual([
+      "Bill period",
+      "Dates covered",
+      "Bill total",
+      "Charged on this statement",
     ]);
     const none = buildStatementDoc(
       input({
         bills: [{ from: "2026-11-01", to: "2026-11-30", accountTotalCad: null, chargedCad: 1 }],
       }),
     );
-    expect(billRows(none)).toEqual([["Nov 1 – Nov 30, 2026", "—", "$1.00", "—"]]);
+    expect(billRows(none)).toEqual([["Nov 1 – Nov 30, 2026", "All 30 days", "—", "$1.00"]]);
+    const gaps = buildStatementDoc(
+      input({
+        unbilledCad: 1,
+        bills: [{ from: "2026-11-10", to: "2026-11-20", accountTotalCad: 100, chargedCad: 1 }],
+      }),
+    );
+    expect(gaps.unbilledCovered).toBe("19 days");
+    expect(gaps.bills[0]?.covered).toBe("All 11 days");
+  });
+
+  it("labels the pass-through HST line as recovered at cost, with its rate in the detail", () => {
+    const doc = buildStatementDoc(input());
+    const hst = doc.lines.find((l) => l.key === "hst");
+    expect(hst?.label).toBe("HST paid to Hydro One on this usage (recovered at cost)");
+    expect(hst?.detail).toBe("4.6 % of $25.50 before the rebate");
+    expect(doc.lines.reduce((s, l) => s + l.cents, 0)).toBe(doc.totalCents);
+    expect(doc.hstNote).toContain("no HST of their own");
+  });
+
+  it("keeps an address's lines, dropping blank lines and stray spaces", () => {
+    expect(addressLines("1 Sample St\r\n\n  Sampletown ON A1A 1A1  \n")).toEqual([
+      "1 Sample St",
+      "Sampletown ON A1A 1A1",
+    ]);
+    expect(addressLines("")).toEqual([]);
+  });
+
+  it("gives the 13 months initials, the year once each side of the boundary, and partials", () => {
+    const months = monthsEnding("2026-11");
+    const doc = buildStatementDoc(
+      input({
+        monthly: months.map((month, i) => ({
+          month,
+          kwh: i === 0 ? null : 100,
+          estimated: false,
+          partial: i === 1,
+        })),
+      }),
+    );
+    expect(doc.monthly.map((m) => m.short)).toEqual([
+      "N",
+      "D '25",
+      "J '26",
+      "F",
+      "M",
+      "A",
+      "M",
+      "J",
+      "J",
+      "A",
+      "S",
+      "O",
+      "N",
+    ]);
+    expect(doc.monthly.every((m) => m.short.length <= 5)).toBe(true);
+    expect(doc.monthly[1]).toMatchObject({ label: "Dec 2025", partial: true });
+    expect(doc.monthly[2]?.partial).toBe(false);
+    expect(monthInitials(["2026-01", "2026-02"])).toEqual(["J", "F"]);
+  });
+
+  it("words date ranges compactly", () => {
+    expect(shortRange("2026-11-01", "2026-11-05")).toBe("Nov 1–5");
+    expect(shortRange("2026-10-28", "2026-11-05")).toBe("Oct 28 – Nov 5");
+    expect(shortRange("2026-03-01", "2026-03-01")).toBe("Mar 1");
+    expect(shortRange("2026-12-30", "2027-01-02")).toBe("Dec 30, 2026 – Jan 2, 2027");
   });
 
   it("marks estimated cost and kWh with footnotes and explains them", () => {

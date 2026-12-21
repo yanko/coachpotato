@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { billRows, fmtCents, glanceLines, type StatementDoc } from "@coachpotato/core";
 import { extractText } from "unpdf";
 import { beforeAll, describe, expect, it } from "vitest";
-import { renderStatementPdf } from "../src/statements/pdf.ts";
+import { renderStatementPdf, statementPdfDefinition } from "../src/statements/pdf.ts";
 import { fixture, makeApp, type Session, setupAdmin, upload } from "./helpers.ts";
 
 type App = Awaited<ReturnType<typeof makeApp>>["app"];
@@ -29,8 +29,8 @@ interface Preview {
 const NAMES = [
   ["statements.issuerName", "Sample Landlord"],
   ["statements.tenantName", "Sample Tenant"],
-  ["statements.issuerAddress", "1 Sample St"],
-  ["statements.tenantAddress", "1 Sample St, coach house"],
+  ["statements.issuerAddress", "1 Sample St\nSampletown ON A1A 1A1"],
+  ["statements.tenantAddress", "1 Sample St (rear)\r\nSampletown ON A1A 1A1"],
   ["statements.payment", "E-transfer to landlord@example.test"],
 ] as const;
 
@@ -117,8 +117,11 @@ const api = (c: Ctx) => ({
 });
 
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+/** Each page's text, whitespace collapsed (a long label may wrap inside its cell). */
 const pages = async (b: Uint8Array) =>
-  (await extractText(new Uint8Array(b), { mergePages: false })).text as string[];
+  ((await extractText(new Uint8Array(b), { mergePages: false })).text as string[]).map((t) =>
+    t.replace(/\s+/g, " "),
+  );
 /** Characters in the document the embedded Roboto can't draw (they'd print as boxes). */
 function missingGlyphs(doc: StatementDoc): string[] {
   const req = createRequire(import.meta.url);
@@ -187,7 +190,13 @@ describe("statements: reconciliation, bills table, lifecycle (meter + bills Janâ
     for (const l of jan.doc.lines) expect(all).toContain(fmtCents(l.cents));
     expect(all).toContain(fmtCents(jan.doc.totalCents));
     expect(all).toContain("Sample Tenant");
-    expect(all).toContain("Includes HST paid to Hydro One");
+    // (1) The HST line says what it is and is part of the total like every other line.
+    const hst = jan.doc.lines.find((l) => l.key === "hst");
+    expect(hst?.label).toBe("HST paid to Hydro One on this usage (recovered at cost)");
+    expect(hst?.detail).toMatch(/^13 % of \$[\d,]+\.\d\d before the rebate$/);
+    expect(hst?.cents).toBeGreaterThan(0);
+    expect(all).toContain("HST paid to Hydro One on this usage (recovered at cost)");
+    expect(all).not.toContain("Includes HST");
     expect(all).toContain("How this is calculated");
   });
 
@@ -266,10 +275,16 @@ describe("statements: reconciliation, bills table, lifecycle (meter + bills Janâ
       "Feb 1 â€“ Mar 1, 2026",
       "Mar 2 â€“ Mar 31, 2026",
     ]);
-    for (const b of mar.doc.bills) {
-      expect(b.accountTotalCents).toBeGreaterThan(0);
-      expect(b.sharePct).toBeGreaterThan(0);
-    }
+    // (2) A partial bill shows the dates this statement covers, not a misleading share.
+    expect(mar.doc.bills.map((b) => b.covered)).toEqual(["Mar 1, 1 of 29 days", "All 30 days"]);
+    for (const b of mar.doc.bills) expect(b.accountTotalCents).toBeGreaterThan(0);
+    const marPdfId = await a.draft({ kind: "custom", from: "2026-03-01", to: "2026-03-31" });
+    const marHtml = (
+      await c.app.inject({ url: `/api/statements/${marPdfId}`, headers: c.s.headers })
+    ).json().html as string;
+    expect(marHtml).toContain("Charged on this statement");
+    expect(marHtml).toContain("Mar 1, 1 of 29 days");
+    expect(marHtml).not.toContain(">Share<");
     const charged =
       mar.doc.bills.reduce((s, b) => s + b.chargedCents, 0) + (mar.doc.unbilledCents ?? 0);
     expect(Math.abs(charged - Math.round(coach.total.usageAllInCad * 100))).toBeLessThanOrEqual(2);
@@ -521,5 +536,70 @@ describe("statements: true-up (TS-4)", () => {
     expect(again.map((x) => x.number)).toEqual([apr.number]);
     expect(again[0]?.cents).toBe(adj.cents);
     expect(again[0]?.reason).toBe("estimated_to_billed");
+  });
+});
+
+describe("statements: layout details", () => {
+  let c: Ctx;
+  let a: ReturnType<typeof api>;
+  let doc: StatementDoc;
+  let pdfText: string;
+  let html: string;
+  beforeAll(async () => {
+    c = await setup(["HH.CSV", "green-button.synthetic.xml"]);
+    a = api(c);
+    const id = await a.draft({ kind: "month", from: "2026-03-01", to: "2026-03-31" });
+    html = (await c.app.inject({ url: `/api/statements/${id}`, headers: c.s.headers })).json()
+      .html as string;
+    doc = (await a.issue(id)).doc;
+    pdfText = (await pages((await a.download(id)).rawPayload)).join("\n");
+  }, 60_000);
+
+  it("prints the bills table with dates covered and the amount charged here (PDF)", () => {
+    expect(pdfText).toContain("Dates covered");
+    expect(pdfText).toContain("Charged on this statement");
+    expect(pdfText).toContain("Mar 1, 1 of 29 days");
+    expect(pdfText).toContain("All 30 days");
+    for (const b of doc.bills) expect(pdfText).toContain(fmtCents(b.chargedCents));
+  });
+
+  it("keeps address line breaks in the PDF and the preview", () => {
+    expect(html).toContain("1 Sample St<br>Sampletown ON A1A 1A1");
+    expect(html).toContain("1 Sample St (rear)<br>Sampletown ON A1A 1A1");
+    const def = JSON.stringify(statementPdfDefinition(doc, new Date(doc.issuedAt as string)));
+    expect(def).toContain(JSON.stringify("1 Sample St"));
+    expect(def).toContain(JSON.stringify("Sampletown ON A1A 1A1"));
+    expect(def).toContain(JSON.stringify("1 Sample St (rear)\nSampletown ON A1A 1A1"));
+    expect(pdfText).not.toContain("1 Sample St Â· Sampletown");
+  });
+
+  it("labels the 13 months with initials and the year once, and marks partial months", () => {
+    expect(doc.monthly.map((m) => m.short)).toEqual([
+      "M",
+      "A",
+      "M",
+      "J",
+      "J",
+      "A",
+      "S",
+      "O",
+      "N",
+      "D '25",
+      "J '26",
+      "F",
+      "M",
+    ]);
+    const by = Object.fromEntries(doc.monthly.map((m) => [m.month, m]));
+    expect(by["2025-12"]?.partial).toBe(true); // the data starts on the 14th
+    expect(by["2026-01"]?.partial).toBe(false);
+    expect(by["2025-11"]?.partial).toBe(false); // no data: hatched, not partial
+    expect(html).toContain("Partial month");
+    expect(pdfText).toContain("Partial month");
+    expect(pdfText).toContain("D '25");
+  });
+
+  it("serves the preview on a white, light-scheme page", () => {
+    expect(html).toContain('<meta name="color-scheme" content="light"/>');
+    expect(html).toMatch(/body\{[^}]*background:#fff/);
   });
 });

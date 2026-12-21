@@ -111,12 +111,22 @@ export function gatherStatementDoc(
   if (!wide.available) throw new StatementGatherError(wide.reason, 400);
   const wideDaily = wide.daily ?? [];
   const rows = new Map(wide.statement.rows.map((r) => [r.key, r]));
+  // A month is partial when fewer of its days have data than it has days (the first month
+  // of the data, a month cut by the period's end, whole days the monitor missed).
+  const daysWithData = new Map<string, number>();
+  for (const d of wideDaily)
+    if (d.kwh !== null)
+      daysWithData.set(d.date.slice(0, 7), (daysWithData.get(d.date.slice(0, 7)) ?? 0) + 1);
   const monthly = months.map((month) => {
     const r = rows.get(month);
+    const kwh = r && r.kwh > 0 ? r.kwh : null;
     return {
       month,
-      kwh: r && r.kwh > 0 ? r.kwh : null,
+      kwh,
       estimated: !!r && r.kwhBySource.meter + r.kwhBySource.pattern > 0.0005,
+      partial:
+        kwh !== null &&
+        (daysWithData.get(month) ?? 0) < Temporal.PlainYearMonth.from(month).daysInMonth,
     };
   });
 

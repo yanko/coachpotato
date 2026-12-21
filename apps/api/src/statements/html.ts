@@ -1,5 +1,6 @@
 /** HTML preview of a StatementDoc — same figures and sentences as the PDF (TS-3, TS-7). */
 import {
+  addressLines,
   BILL_COLUMNS,
   billRows,
   fmtCents,
@@ -10,6 +11,9 @@ import {
   type StatementDoc,
 } from "@coachpotato/core";
 
+/** Address lines, escaped, kept on their own lines. */
+const lines_ = (ls: readonly string[]) => ls.map(esc).join("<br>");
+
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -18,6 +22,9 @@ interface Bar {
   value: number | null;
   estimated?: boolean;
   current?: boolean;
+  partial?: boolean;
+  /** Tooltip label when `label` is shortened. */
+  tip?: string;
 }
 
 /** The same bars as the PDF: top of scale, hatched gaps, aligned labels, a key. */
@@ -26,11 +33,11 @@ function bars(series: Bar[], showLabel: (i: number) => boolean): string {
   const top = max > 0 ? max : 1;
   const cols = series
     .map((s) => {
-      if (s.value === null)
-        return `<span class="bar hatch" title="${esc(s.label)}: no data"></span>`;
+      const tip = s.tip ?? s.label;
+      if (s.value === null) return `<span class="bar hatch" title="${esc(tip)}: no data"></span>`;
       const h = Math.max(1, Math.round((s.value / top) * 100));
-      const cls = s.current ? "bar cur" : s.estimated ? "bar est" : "bar";
-      return `<span class="${cls}" style="height:${h}%" title="${esc(s.label)}: ${esc(fmtKwh(s.value))} kWh"></span>`;
+      const cls = `bar${s.current ? " cur" : s.estimated ? " est" : ""}${s.partial ? " part" : ""}`;
+      return `<span class="${cls}" style="height:${h}%" title="${esc(tip)}: ${esc(fmtKwh(s.value))} kWh${s.partial ? " (partial month)" : ""}"></span>`;
     })
     .join("");
   const labels = series.map((s, i) => `<span>${showLabel(i) ? esc(s.label) : ""}</span>`).join("");
@@ -39,6 +46,9 @@ function bars(series: Bar[], showLabel: (i: number) => boolean): string {
     `<span><i></i>Measured</span>`,
     series.some((s) => s.estimated && s.value !== null)
       ? `<span><i class="est"></i>Includes estimated hours</span>`
+      : "",
+    series.some((s) => s.partial)
+      ? `<span><i class="part"></i>Partial month (not every day has data)</span>`
       : "",
     series.some((s) => s.value === null) ? `<span><i class="hatch"></i>No data</span>` : "",
   ].join("");
@@ -76,9 +86,11 @@ export function renderStatementHtml(doc: StatementDoc): string {
     : `<p class="muted">No Hydro One bills cover this period yet.</p>`;
 
   return `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"/><title>${esc(doc.number)}</title>
+<html lang="en"><head><meta charset="utf-8"/><meta name="color-scheme" content="light"/><title>${esc(doc.number)}</title>
 <style>
-  body{font:14px/1.4 system-ui,sans-serif;color:#111;max-width:720px;margin:1.5rem auto;padding:0 1rem}
+  :root{color-scheme:light}
+  html{background:#fff}
+  body{font:14px/1.4 system-ui,sans-serif;color:#111;background:#fff;max-width:720px;margin:1.5rem auto;padding:0 1rem}
   h1{font-size:1.25rem;margin:0 0 .25rem} h2{font-size:1rem;margin:1.25rem 0 .4rem}
   .muted{color:#555}.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem}
   .due{background:#f1f5f9;padding:1rem;border-radius:6px;margin:1rem 0}
@@ -94,14 +106,16 @@ export function renderStatementHtml(doc: StatementDoc): string {
   .labels{display:flex;gap:2px;margin-top:2px}.labels span{flex:1;text-align:center;min-width:0;overflow:hidden;white-space:nowrap}
   .key{display:flex;gap:.75rem;margin-top:.25rem}.key i{display:inline-block;width:.6rem;height:.45rem;margin-right:.25rem;background:#64748b}
   .key i.cur{background:#1e293b}.key i.est{background:#cbd5e1}
+  .bar.part{background:#fff;box-shadow:inset 0 0 0 1px #64748b}.bar.cur.part{box-shadow:inset 0 0 0 1px #1e293b}
+  .bar.est.part{box-shadow:inset 0 0 0 1px #94a3b8}.key i.part{background:#fff;box-shadow:inset 0 0 0 1px #64748b}
   .key i.hatch{background:repeating-linear-gradient(-45deg,#94a3b8,#94a3b8 1px,transparent 1px,transparent 3px)}
   .due{display:flex;justify-content:space-between;align-items:flex-end}.due .by{text-align:right;font-weight:700}
   footer{margin-top:2rem;padding-top:.75rem;border-top:1px solid #e2e8f0;font-size:.75rem;color:#555}
   ul{padding-left:1.1rem} li{margin:.25rem 0}
 </style></head><body>
 <header class="grid">
-  <div><div class="muted">From</div><strong>${esc(doc.issuer.name)}</strong><div>${esc(doc.issuer.address)}</div><div>${esc(doc.issuer.contact)}</div></div>
-  <div><div class="muted">To</div><strong>${esc(doc.tenant.name)}</strong><div>${esc([doc.tenant.unit, doc.tenant.address].filter(Boolean).join(" · "))}</div></div>
+  <div><div class="muted">From</div><strong>${esc(doc.issuer.name)}</strong><div>${lines_(addressLines(doc.issuer.address))}</div><div>${esc(doc.issuer.contact)}</div></div>
+  <div><div class="muted">To</div><strong>${esc(doc.tenant.name)}</strong><div>${lines_([doc.tenant.unit, ...addressLines(doc.tenant.address)].filter(Boolean))}</div></div>
   <div><div class="muted">Statement</div><h1>${esc(doc.number)}</h1>
     <div>Issued ${esc(fmtDate(doc.issueDate))}</div>
     <div>Due ${esc(fmtDate(doc.dueDate))}</div>
@@ -116,9 +130,11 @@ export function renderStatementHtml(doc: StatementDoc): string {
 <h2>13-month use</h2>
 ${bars(
   doc.monthly.map((m, i) => ({
-    label: m.label,
+    label: m.short,
+    tip: m.label,
     value: m.kwh,
     estimated: m.estimated,
+    partial: m.partial,
     current: i === doc.monthly.length - 1,
   })),
   () => true,

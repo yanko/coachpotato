@@ -83,6 +83,33 @@ export const fmtDate = (d: string) => {
   return `${(MONTHS[p.month - 1] as string).slice(0, 3)} ${p.day}, ${p.year}`;
 };
 
+/** "Nov 1–5", "Oct 28 – Nov 5", "Dec 30, 2026 – Jan 2, 2027" or "Mar 1" (no year within one). */
+export function shortRange(from: string, to: string): string {
+  const a = date(from);
+  const b = date(to);
+  const mon = (p: Temporal.PlainDate) => (MONTHS[p.month - 1] as string).slice(0, 3);
+  if (from === to) return `${mon(a)} ${a.day}`;
+  if (a.year !== b.year) return `${fmtDate(from)} – ${fmtDate(to)}`;
+  if (a.month === b.month) return `${mon(a)} ${a.day}–${b.day}`;
+  return `${mon(a)} ${a.day} – ${mon(b)} ${b.day}`;
+}
+
+/**
+ * 13-month chart labels: month initials, the year once on each side of a year boundary
+ * ("N", "D '25", "J '26", "F", …). Never longer than five characters.
+ */
+export function monthInitials(months: readonly string[]): string[] {
+  return months.map((ym, i) => {
+    const m = Number(ym.slice(5, 7));
+    const initial = (MONTHS[m - 1] as string).slice(0, 1);
+    const yy = ym.slice(2, 4);
+    const boundary =
+      (m === 12 && months[i + 1]?.slice(5, 7) === "01") ||
+      (m === 1 && months[i - 1]?.slice(5, 7) === "12");
+    return boundary ? `${initial} '${yy}` : initial;
+  });
+}
+
 /** "Nov 2026". */
 export const fmtMonthShort = (ym: string) =>
   `${(MONTHS[Number(ym.slice(5, 7)) - 1] as string).slice(0, 3)} ${ym.slice(0, 4)}`;

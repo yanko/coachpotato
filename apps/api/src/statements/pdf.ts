@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import {
+  addressLines,
   BILL_COLUMNS,
   billRows,
   fmtCents,
@@ -49,6 +50,7 @@ interface Bar {
   value: number | null;
   estimated?: boolean;
   current?: boolean;
+  partial?: boolean;
 }
 
 /** Diagonal hatching inside a rectangle (missing data is hatched, never zero). */
@@ -89,14 +91,22 @@ function barChart(
       return;
     }
     const h = Math.max(0.5, (s.value / top) * opts.height);
-    canvas.push({
-      type: "rect",
-      x,
-      y: opts.height - h,
-      w: barW,
-      h,
-      color: s.current ? BAR_CURRENT : s.estimated ? BAR_EST : BAR,
-    });
+    const color = s.current ? BAR_CURRENT : s.estimated ? BAR_EST : BAR;
+    // A partial month is drawn as an outline: its bar isn't comparable with full months.
+    canvas.push(
+      s.partial
+        ? {
+            type: "rect",
+            x: x + 0.5,
+            y: opts.height - h + 0.5,
+            w: barW - 1,
+            h: Math.max(0.5, h - 1),
+            color: "#ffffff",
+            lineColor: color,
+            lineWidth: 1,
+          }
+        : { type: "rect", x, y: opts.height - h, w: barW, h, color },
+    );
   });
   canvas.push({
     type: "line",
@@ -112,6 +122,9 @@ function barChart(
     ["Measured", BAR],
     ...(series.some((s) => s.estimated && s.value !== null)
       ? [["Includes estimated hours", BAR_EST]]
+      : []),
+    ...(series.some((s) => s.partial)
+      ? [["Partial month (not every day has data)", "outline"]]
       : []),
     ...(series.some((s) => s.value === null) ? [["No data", null]] : []),
   ] as [string, string | null][];
@@ -134,12 +147,26 @@ function barChart(
         columns: kinds.flatMap(([label, color]) => [
           {
             width: 8,
-            canvas: color
-              ? [{ type: "rect", x: 0, y: 1, w: 7, h: 5, color }]
-              : [
-                  { type: "rect", x: 0, y: 1, w: 7, h: 5, lineColor: HATCH, lineWidth: 0.4 },
-                  ...hatch(0, 1, 7, 5),
-                ],
+            canvas:
+              color === "outline"
+                ? [
+                    {
+                      type: "rect",
+                      x: 0.5,
+                      y: 1.5,
+                      w: 6,
+                      h: 4,
+                      color: "#ffffff",
+                      lineColor: BAR,
+                      lineWidth: 1,
+                    },
+                  ]
+                : color
+                  ? [{ type: "rect", x: 0, y: 1, w: 7, h: 5, color }]
+                  : [
+                      { type: "rect", x: 0, y: 1, w: 7, h: 5, lineColor: HATCH, lineWidth: 0.4 },
+                      ...hatch(0, 1, 7, 5),
+                    ],
           },
           { width: "auto", text: label, fontSize: 6, color: MUTED, margin: [0, 0, 8, 0] },
         ]),
@@ -201,7 +228,7 @@ export function statementPdfDefinition(doc: StatementDoc, creationDate: Date): D
           stack: [
             { text: "From", style: "muted", fontSize: 8 },
             { text: doc.issuer.name, bold: true },
-            { text: doc.issuer.address || " ", fontSize: 9 },
+            ...addressLines(doc.issuer.address).map((l) => ({ text: l, fontSize: 9 })),
             { text: doc.issuer.contact || " ", fontSize: 9 },
           ],
         },
@@ -211,7 +238,9 @@ export function statementPdfDefinition(doc: StatementDoc, creationDate: Date): D
             { text: "To", style: "muted", fontSize: 8 },
             { text: doc.tenant.name, bold: true },
             {
-              text: [doc.tenant.unit, doc.tenant.address].filter(Boolean).join(" · ") || " ",
+              text:
+                [doc.tenant.unit, ...addressLines(doc.tenant.address)].filter(Boolean).join("\n") ||
+                " ",
               fontSize: 9,
             },
           ],
@@ -267,16 +296,17 @@ export function statementPdfDefinition(doc: StatementDoc, creationDate: Date): D
     { text: "13-month use", style: "h2" },
     barChart(
       doc.monthly.map((m, i) => ({
-        label: m.label,
+        label: m.short,
         value: m.kwh,
         estimated: m.estimated,
+        partial: m.partial,
         current: i === doc.monthly.length - 1,
       })),
       { height: 60, showLabel: () => true },
     ),
     { text: "Charges", style: "h2" },
     {
-      table: { widths: ["*", "*", 70], body: chargesBody },
+      table: { widths: ["*", 170, 70], body: chargesBody },
       layout: "lightHorizontalLines",
       fontSize: 9,
       margin: [0, 0, 0, 8],
@@ -320,7 +350,7 @@ export function statementPdfDefinition(doc: StatementDoc, creationDate: Date): D
     doc.bills.length
       ? {
           table: {
-            widths: ["*", 80, 80, 60],
+            widths: ["*", 120, 70, 110],
             body: [
               BILL_COLUMNS.map((c, i) => ({
                 text: c,

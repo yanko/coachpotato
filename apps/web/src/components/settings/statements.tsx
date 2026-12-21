@@ -1,6 +1,7 @@
 /** Settings → Statements (SPEC §4.16 TS-9). Personal values never appear in server logs. */
 import { useState } from "react";
 import { Loading } from "@/components/empty";
+import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -133,13 +134,18 @@ function HstMode() {
       onReset={() => s.reset()}
     >
       <div className={field}>
-        <Label htmlFor="stmt-hst-mode">Mode</Label>
+        <div className="flex items-center gap-1">
+          <Label htmlFor="stmt-hst-mode">Mode</Label>
+          <InfoTip term="tenantHst" />
+        </div>
         <Select
           id="stmt-hst-mode"
           value={s.value}
           onChange={(e) => void s.save(e.target.value as "pass_through" | "charged")}
         >
-          <option value="pass_through">Pass-through (includes HST paid to Hydro One)</option>
+          <option value="pass_through">
+            Pass-through (HST paid to Hydro One, recovered at cost)
+          </option>
           <option value="charged">Charged (HST line with registration number)</option>
         </Select>
         <p className={hint}>Issuing needs an issuer name and a tenant name.</p>

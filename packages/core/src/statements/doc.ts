@@ -5,7 +5,16 @@
  */
 import type { CostRow } from "../analytics/statement.ts";
 import { type Adjustment, allocateCents, LINE_KEYS, type LineKey, lineValues } from "./money.ts";
-import { type DateRange, fmtDate, fmtMonthShort, type PeriodKind, periodLabel } from "./periods.ts";
+import {
+  type DateRange,
+  daysIn,
+  fmtDate,
+  fmtMonthShort,
+  monthInitials,
+  type PeriodKind,
+  periodLabel,
+  shortRange,
+} from "./periods.ts";
 
 export type HstMode = "pass_through" | "charged";
 export type StatementStatus = "draft" | "issued" | "void";
@@ -37,7 +46,8 @@ export interface StatementInput {
   fixedCharge: FixedChargeChoice;
   /** The coach statement's total row for the period (TS-1). */
   figures: CostRow;
-  monthly: { month: string; kwh: number | null; estimated: boolean }[];
+  /** `partial`: fewer days with data than the month has. */
+  monthly: { month: string; kwh: number | null; estimated: boolean; partial?: boolean }[];
   daily: { date: string; kwh: number | null; estimated: boolean }[];
   previous: DateRange & { kwh: number | null };
   lastYear: DateRange & { kwh: number | null };
@@ -95,7 +105,15 @@ export interface StatementDoc {
   tenant: { name: string; unit: string; address: string };
   basis: string;
   glance: { kwh: number; avgPerDay: number; previous: Comparison; lastYear: Comparison };
-  monthly: { month: string; label: string; kwh: number | null; estimated: boolean }[];
+  monthly: {
+    month: string;
+    /** "Nov 2026" (tooltips, tables); `short` is the chart label ("N", "D '25"). */
+    label: string;
+    short: string;
+    kwh: number | null;
+    estimated: boolean;
+    partial: boolean;
+  }[];
   daily: { date: string; kwh: number | null; estimated: boolean }[];
   lines: DocLine[];
   chargesCents: number;
@@ -107,12 +125,18 @@ export interface StatementDoc {
   method: string[];
   bills: {
     period: string;
+    /** The bill's days inside the statement period: "Nov 1–5, 5 of 30 days" or "All 30 days". */
+    covered: string;
+    coveredDays: number;
+    billDays: number;
     accountTotalCents: number | null;
+    /** The coach-house usage this statement charges for those days. */
     chargedCents: number;
-    sharePct: number | null;
   }[];
   /** Usage on days no bill covers yet; null when there are none. */
   unbilledCents: number | null;
+  /** Those days: "May 1–31, 31 days"; null when there are none. */
+  unbilledCovered: string | null;
   payment: string;
   contact: string;
   footer: string;
@@ -209,8 +233,12 @@ export function buildStatementDoc(i: StatementInput): StatementDoc {
       const label =
         i.hst.mode === "charged"
           ? `HST${rate}${i.hst.number ? ` · registration no. ${i.hst.number}` : ""}`
-          : `Includes HST paid to Hydro One${rate}`;
-      lines.push({ key, label, detail: null, cents: c, marks: costMark });
+          : "HST paid to Hydro One on this usage (recovered at cost)";
+      const detail =
+        hstPct === null
+          ? null
+          : `${hstPct} % of ${fmtCents(Math.round(sub * 100))} before the rebate`;
+      lines.push({ key, label, detail, cents: c, marks: costMark });
       return;
     }
     lines.push({ key, label: LABELS[key], detail: null, cents: c, marks: costMark });
@@ -251,7 +279,7 @@ export function buildStatementDoc(i: StatementInput): StatementDoc {
   ];
   if (estimatedKwh > 0.0005)
     method.push(
-      `${kwhText(estimatedKwh)} kWh (${pct(f.kwh > 0 ? estimatedKwh / f.kwh : 0, 1)}) of the ${kwhText(f.kwh)} kWh fill hours the monitor missed: estimated from the Hydro One meter (the household's use minus the main house's usual use) or, without it, from the same hour in the surrounding weeks.`,
+      `${kwhText(estimatedKwh)} kWh (${pct(f.kwh > 0 ? estimatedKwh / f.kwh : 0, 1)}) of the ${kwhText(f.kwh)} kWh fills hours the monitor missed: estimated from the Hydro One meter (the household's use minus the main house's usual use) or, without it, from the same hour in the surrounding weeks.`,
     );
   else if (f.coverage < 1 && !i.gapEstimation)
     method.push("Hours the monitor missed aren't charged: gap estimation is off.");
@@ -296,7 +324,15 @@ export function buildStatementDoc(i: StatementInput): StatementDoc {
       previous: compare(i.previous, "Previous period"),
       lastYear: compare(i.lastYear, "Same period last year"),
     },
-    monthly: i.monthly.map((m) => ({ ...m, label: fmtMonthShort(m.month) })),
+    monthly: (() => {
+      const short = monthInitials(i.monthly.map((m) => m.month));
+      return i.monthly.map((m, n) => ({
+        ...m,
+        label: fmtMonthShort(m.month),
+        short: short[n] as string,
+        partial: m.partial ?? false,
+      }));
+    })(),
     daily: i.daily,
     lines,
     chargesCents: totalCents,
@@ -304,17 +340,32 @@ export function buildStatementDoc(i: StatementInput): StatementDoc {
     totalCents: totalCents + adjCents,
     hstNote:
       i.hst.mode === "pass_through"
-        ? "No HST is charged on this statement: the HST shown is what Hydro One charged on these kWh, recovered at cost."
+        ? "The landlord charges no HST of their own: the HST line is what Hydro One charged on this usage, passed on at cost."
         : null,
     footnotes,
     method,
-    bills: i.bills.map((b) => ({
-      period: periodLabel("custom", b),
-      accountTotalCents: b.accountTotalCad === null ? null : Math.round(b.accountTotalCad * 100),
-      chargedCents: Math.round(b.chargedCad * 100),
-      sharePct: b.accountTotalCad ? (b.chargedCad / b.accountTotalCad) * 100 : null,
-    })),
+    bills: i.bills.map((b) => {
+      // ISO dates: the later start and the earlier end (strings, so not Math.max/min).
+      const [from, to] = [[b.from, i.period.from].sort()[1], [b.to, i.period.to].sort()[0]] as [
+        string,
+        string,
+      ];
+      const coveredDays = from <= to ? daysIn({ from, to }) : 0;
+      const billDays = daysIn(b);
+      return {
+        period: periodLabel("custom", b),
+        covered:
+          coveredDays === billDays
+            ? `All ${billDays} days`
+            : `${shortRange(from, to)}, ${coveredDays} of ${billDays} days`,
+        coveredDays,
+        billDays,
+        accountTotalCents: b.accountTotalCad === null ? null : Math.round(b.accountTotalCad * 100),
+        chargedCents: Math.round(b.chargedCad * 100),
+      };
+    }),
     unbilledCents: Math.abs(i.unbilledCad) >= 0.005 ? Math.round(i.unbilledCad * 100) : null,
+    unbilledCovered: Math.abs(i.unbilledCad) >= 0.005 ? uncoveredDays(i.period, i.bills) : null,
     payment: i.payment,
     contact: i.issuer.contact,
     footer: `Prepared by ${issuerName} from this household's Hydro One bills. This is not a bill from Hydro One.`,
@@ -327,6 +378,33 @@ export function buildStatementDoc(i: StatementInput): StatementDoc {
     },
   };
 }
+
+/** The period's days no bill covers: "May 1–31, 31 days", or "12 days" when not one run. */
+function uncoveredDays(period: DateRange, bills: readonly DateRange[]): string {
+  const days: string[] = [];
+  const end = Temporal.PlainDate.from(period.to);
+  for (
+    let d = Temporal.PlainDate.from(period.from);
+    Temporal.PlainDate.compare(d, end) <= 0;
+    d = d.add({ days: 1 })
+  ) {
+    const s = d.toString();
+    if (!bills.some((b) => b.from <= s && s <= b.to)) days.push(s);
+  }
+  const n = days.length;
+  const first = days[0];
+  const last = days.at(-1);
+  if (!first || !last) return "0 days";
+  const run = daysIn({ from: first, to: last }) === n;
+  return run ? `${shortRange(first, last)}, ${n} ${n === 1 ? "day" : "days"}` : `${n} days`;
+}
+
+/** An address as its lines, as typed (blank lines and stray spaces dropped). */
+export const addressLines = (s: string): string[] =>
+  s
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
 
 /** kWh with one decimal, en-CA. */
 export const fmtKwh = (x: number) => kwhText(x);
@@ -349,20 +427,30 @@ export function glanceLines(d: StatementDoc): string[] {
   ];
 }
 
-/** The bills table rows, worded once: period, account total, usage charged, share. */
+/** The bills table rows, worded once: bill period, dates covered, bill total, charged here. */
 export function billRows(d: StatementDoc): [string, string, string, string][] {
   const rows = d.bills.map((b): [string, string, string, string] => [
     b.period,
+    b.covered,
     b.accountTotalCents === null ? "—" : fmtCents(b.accountTotalCents),
     fmtCents(b.chargedCents),
-    b.sharePct === null ? "—" : `${b.sharePct.toFixed(1)} %`,
   ]);
   if (d.unbilledCents !== null)
-    rows.push(["Not on a Hydro One bill yet (estimated *)", "—", fmtCents(d.unbilledCents), "—"]);
+    rows.push([
+      "Not on a Hydro One bill yet (estimated *)",
+      d.unbilledCovered ?? "—",
+      "—",
+      fmtCents(d.unbilledCents),
+    ]);
   return rows;
 }
 
-export const BILL_COLUMNS = ["Bill period", "Account total", "Coach-house usage", "Share"] as const;
+export const BILL_COLUMNS = [
+  "Bill period",
+  "Dates covered",
+  "Bill total",
+  "Charged on this statement",
+] as const;
 
 function adjustmentLabel(k: LineKey): string {
   if (k === "hst") return "HST";

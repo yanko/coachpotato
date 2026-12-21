@@ -329,6 +329,12 @@ export const GLOSSARY = {
     short:
       "Off unless chosen for this statement: the coach house's part of the account's fixed monthly delivery charge (with OER and HST), split by kWh, in half or by a fixed percentage.",
   },
+  tenantHst: {
+    group: "Coach house",
+    term: "HST paid to Hydro One on this usage (recovered at cost)",
+    short:
+      "The HST Hydro One charged on the coach house's usage, passed on at cost and added to the amount due. The landlord adds no HST of their own unless registered (charged mode).",
+  },
   tenantStatement: {
     group: "Coach house",
     term: "Tenant statement",

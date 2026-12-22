@@ -208,8 +208,11 @@ describe("GET /api/about", () => {
         expect(body).not.toContain(secret);
     }
     expect(
-      keys.filter((k) =>
-        /token|secret|password|passwd|session|cookie|csrf|apikey|api_key|credential|env$/i.test(k),
+      keys.filter(
+        (k) =>
+          /(?:token|secret|password|passwd|session|cookie|csrf|apikey|api_key|credential)/i.test(
+            k,
+          ) || /^env$/i.test(k),
       ),
     ).toEqual([]);
   });

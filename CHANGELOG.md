@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Planned
+- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
+
+## [0.8.0] - 2026-12-22
+
 ### Added
 - **Version and About** (SPEC §4.17): the sidebar footer shows the version and commit on every page (`v0.8.0 · f169f29`), the sign-in pages show the version. Clicking it opens "About Coach Potato": version, commit (linked), build date, release notes, licence and credit for everyone; for admins also the runtime and environment (Node.js, platform, OS, uptime, time zone, SQLite and migrations, database size, config and inbox paths, backup copy, Unraid/Docker detection, PUID/PGID/UMASK, upload limit, log level, trust proxy, port) and "Copy diagnostics" for bug reports. Only named fields are shown: no secrets, no environment dump.
 - Every open-source component shipped in the image, with version, licence and homepage, in a filterable, sortable table: the packages plus Node.js, the base image, Roboto and pdf.js. Generated with THIRD_PARTY_NOTICES.md from one source; CI fails on drift.
@@ -11,9 +16,6 @@ All notable changes to this project are documented here. The format is based on 
 
 ### Fixed
 - Dialogs opened from an ordinary button return focus to it when they close.
-
-### Planned
-- Replace ExcelJS (unmaintained; its transitive dependencies are held on patched versions by pnpm overrides).
 
 ## [0.7.0] - 2026-12-21
 
@@ -183,7 +185,8 @@ First public version.
 - Unraid template (`unraid/coachpotato.xml`), `compose.prod.yaml` and `docs/DEPLOY-UNRAID.md`.
 - Release workflow: native multi-arch builds, an AVX2-free gate under QEMU `SandyBridge` with negative and positive controls (`scripts/ops6.mjs`), provenance attestation and SBOM.
 
-[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/yanko/coachpotato/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/yanko/coachpotato/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/yanko/coachpotato/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/yanko/coachpotato/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/yanko/coachpotato/compare/v0.5.0...v0.6.0

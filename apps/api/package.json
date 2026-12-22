@@ -14,7 +14,7 @@
   "dependencies": {
     "@coachpotato/core": "workspace:*",
     "@coachpotato/schema": "workspace:*",
-    "@fastify/cookie": "11.1.5",
+    "@fastify/cookie": "11.1.6",
     "@fastify/helmet": "13.2.1",
     "@fastify/multipart": "10.1.10",
     "@fastify/rate-limit": "11.3.0",

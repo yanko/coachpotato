@@ -1,3 +1,4 @@
+import type { AboutResponse } from "@coachpotato/schema";
 import { QueryClient, queryOptions } from "@tanstack/react-query";
 import {
   ApiError,
@@ -42,6 +43,19 @@ export const queryClient = new QueryClient({
 });
 
 export const q = {
+  /** Public: the version on the sign-in pages. */
+  health: () =>
+    queryOptions({
+      queryKey: ["health"],
+      queryFn: () => api.get<{ ok: boolean; version: string }>("/api/health"),
+      staleTime: 5 * 60_000,
+    }),
+  about: () =>
+    queryOptions({
+      queryKey: ["about"],
+      queryFn: () => api.get<AboutResponse>("/api/about"),
+      staleTime: 5 * 60_000,
+    }),
   setup: () =>
     queryOptions({
       queryKey: ["setup"],

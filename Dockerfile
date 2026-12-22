@@ -110,9 +110,21 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 
+# Build metadata, shown in the About dialog (GET /api/about). CI and the release workflow pass
+# them; a local build keeps "dev" / "unknown", and the app then shows the package.json version
+# as a dev build. Last in the stage, so a new commit doesn't invalidate the layers above.
+ARG APP_VERSION=dev
+ARG GIT_COMMIT=unknown
+ARG BUILD_DATE=unknown
+ENV APP_VERSION=${APP_VERSION} \
+    GIT_COMMIT=${GIT_COMMIT} \
+    BUILD_DATE=${BUILD_DATE}
 LABEL org.opencontainers.image.title="Coach Potato" \
       org.opencontainers.image.description="Self-hosted Efergy E-Max energy analytics for Ontario (Hydro One / OEB)" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.revision="${GIT_COMMIT}" \
+      org.opencontainers.image.created="${BUILD_DATE}"
 
 # The entrypoint starts as root only to fix ownership of /config, then drops to PUID:PGID
 # (Unraid's nobody:users by default); Node never runs as root. `--user` works too.

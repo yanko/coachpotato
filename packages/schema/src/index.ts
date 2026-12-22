@@ -444,3 +444,78 @@ export const RateSourceEdit = z.strictObject({
   url: httpsUrl,
   enabled: z.boolean(),
 });
+
+// --- About (GET /api/about) ------------------------------------------------------------------
+
+/** One open-source component shipped in the image (generated with THIRD_PARTY_NOTICES.md). */
+export interface AboutComponent {
+  name: string;
+  version: string;
+  licence: string;
+  homepage: string;
+  kind: "package" | "runtime" | "base image" | "bundled";
+}
+
+/** Admin-only runtime facts: an allow-list, never a generic env dump or anything secret. */
+export interface AboutRuntime {
+  node: string;
+  platform: string;
+  os: string;
+  uptimeSeconds: number;
+  timeZone: string;
+  serverTime: string;
+  database: {
+    sqlite: string;
+    migrations: number;
+    latestMigration: string | null;
+    sizeBytes: number;
+    configDir: string;
+    inboxDir: string | null;
+    inboxWritable: boolean;
+    backupCopy: {
+      dir: string;
+      writable: boolean;
+      last: { at: string; ok: boolean; error: string | null } | null;
+    } | null;
+  };
+  container: {
+    kind: "Unraid" | "Docker" | "Not in a container";
+    hostOs: string | null;
+    hostName: string | null;
+    containerName: string | null;
+    puid: string | null;
+    pgid: string | null;
+    umask: string | null;
+    runningAs: string | null;
+    uploadMaxMb: number;
+    logLevel: string;
+    trustProxy: string;
+    port: number;
+  };
+}
+
+export interface AboutResponse {
+  app: {
+    name: string;
+    version: string;
+    /** No build metadata (a local or dev build): version from package.json, no commit/date. */
+    dev: boolean;
+    commit: string | null;
+    commitUrl: string | null;
+    buildDate: string | null;
+    releaseNotesUrl: string;
+    repoUrl: string;
+    licence: string;
+    copyright: string;
+    credit: string;
+  };
+  components: {
+    /** Packages from the production tree; `count` adds the runtime, base image and assets. */
+    packages: number;
+    count: number;
+    items: AboutComponent[];
+    noticesUrl: string;
+  };
+  /** Admins only; absent for other roles. */
+  runtime?: AboutRuntime;
+}

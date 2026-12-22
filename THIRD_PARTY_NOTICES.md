@@ -1475,6 +1475,15 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 </details>
 
+## Runtime, base image and bundled assets
+
+| Component | Version | Licence |
+|---|---|---|
+| Node.js | 26.15.0 | MIT |
+| Debian 13 (trixie) slim, official Node.js image | node:26.15.0-trixie-slim | Various (DFSG-free) |
+| Roboto (font, bundled in pdfmake) | 3.016 | OFL-1.1 |
+| pdf.js (bundled in unpdf) | 6.5.438 | Apache-2.0 |
+
 ## All production packages
 
 | Package | Version | Licence |

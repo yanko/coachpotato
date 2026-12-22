@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-// Writes THIRD_PARTY_NOTICES.md from `pnpm -r licenses list --json --prod`.
+// Writes THIRD_PARTY_NOTICES.md and apps/api/src/about/components.json (the About dialog's
+// open-source table) from `pnpm -r licenses list --json --prod`: one source for both.
+// The JSON adds what the package tree can't see: the Node.js runtime and the base image (read
+// from the Dockerfile) and assets bundled inside packages (Roboto in pdfmake, pdf.js in unpdf).
 // Usage: node scripts/third-party-notices.mjs [--check]
 // Packages under Apache-2.0 get their NOTICE and LICENSE files copied in full
 // (Apache-2.0 section 4). Anything outside the permissive allow-list is listed
@@ -10,6 +13,7 @@ import { join } from "node:path";
 
 const root = new URL("..", import.meta.url).pathname;
 const out = join(root, "THIRD_PARTY_NOTICES.md");
+const outJson = join(root, "apps/api/src/about/components.json");
 
 const PERMISSIVE = new Set([
   "MIT",
@@ -48,7 +52,13 @@ for (const [licence, pkgs] of Object.entries(byLicence)) {
   for (const p of pkgs) {
     if (PLATFORM_PKG.test(p.name)) continue;
     for (const [i, v] of p.versions.entries()) {
-      rows.push({ name: p.name, version: v, licence, path: p.paths?.[i] ?? p.paths?.[0] });
+      rows.push({
+        name: p.name,
+        version: v,
+        licence,
+        path: p.paths?.[i] ?? p.paths?.[0],
+        homepage: p.homepage,
+      });
     }
   }
 }
@@ -132,18 +142,122 @@ for (const r of BUNDLES) {
     );
 }
 
-lines.push("## All production packages", "", "| Package | Version | Licence |", "|---|---|---|");
+// --- Components the package list can't see -------------------------------------------------
+const row = (name) => {
+  const r = rows.find((x) => x.name === name);
+  if (!r?.path) throw new Error(`${name} is not in the production tree`);
+  return r;
+};
+const dockerfile = readFileSync(join(root, "Dockerfile"), "utf8");
+const img = dockerfile.match(/^ARG NODE_IMAGE=node:(\d+\.\d+\.\d+)-([a-z]+)-slim@/m);
+if (!img) throw new Error("Dockerfile: can't read NODE_IMAGE (node:<version>-<debian>-slim@…)");
+const DEBIAN = { bookworm: "12", trixie: "13", forky: "14" };
+if (!DEBIAN[img[2]]) throw new Error(`Dockerfile: unknown Debian release ${img[2]}`);
+
+/** A TrueType font's version string (name table, ID 5), e.g. "3.016". */
+function fontVersion(file) {
+  const f = readFileSync(file);
+  const tables = f.readUInt16BE(4);
+  for (let i = 0; i < tables; i++) {
+    const at = 12 + 16 * i;
+    if (f.toString("latin1", at, at + 4) !== "name") continue;
+    const off = f.readUInt32BE(at + 8);
+    const count = f.readUInt16BE(off + 2);
+    const strings = off + f.readUInt16BE(off + 4);
+    for (let j = 0; j < count; j++) {
+      const r = off + 6 + 12 * j;
+      if (f.readUInt16BE(r) !== 3 || f.readUInt16BE(r + 6) !== 5) continue;
+      const len = f.readUInt16BE(r + 8);
+      const s = strings + f.readUInt16BE(r + 10);
+      const text = f
+        .subarray(s, s + len)
+        .swap16()
+        .toString("utf16le");
+      const v = text.match(/Version (\d+\.\d+)/);
+      if (v) return v[1];
+    }
+  }
+  throw new Error(`${file}: no version in the font's name table`);
+}
+const pdfmake = row("pdfmake");
+const unpdf = row("unpdf");
+const pdfjs = readFileSync(join(unpdf.path, "dist", "pdfjs.mjs"), "utf8").match(
+  /apiVersion:`(\d+\.\d+\.\d+)`/,
+);
+if (!pdfjs) throw new Error("unpdf: can't find the bundled pdf.js version");
+
+const EXTRAS = [
+  {
+    name: "Node.js",
+    version: img[1],
+    licence: "MIT",
+    homepage: "https://nodejs.org/",
+    kind: "runtime",
+  },
+  {
+    name: `Debian ${DEBIAN[img[2]]} (${img[2]}) slim, official Node.js image`,
+    version: `node:${img[1]}-${img[2]}-slim`,
+    licence: "Various (DFSG-free)",
+    homepage: "https://hub.docker.com/_/node",
+    kind: "base image",
+  },
+  {
+    name: "Roboto (font, bundled in pdfmake)",
+    version: fontVersion(join(pdfmake.path, "fonts", "Roboto", "Roboto-Regular.ttf")),
+    licence: "OFL-1.1",
+    homepage: "https://github.com/googlefonts/roboto-classic",
+    kind: "bundled",
+  },
+  {
+    name: "pdf.js (bundled in unpdf)",
+    version: pdfjs[1],
+    licence: "Apache-2.0",
+    homepage: "https://mozilla.github.io/pdf.js/",
+    kind: "bundled",
+  },
+];
+
+lines.push(
+  "## Runtime, base image and bundled assets",
+  "",
+  "| Component | Version | Licence |",
+  "|---|---|---|",
+  ...EXTRAS.map((e) => `| ${e.name} | ${e.version} | ${e.licence} |`),
+  "",
+  "## All production packages",
+  "",
+  "| Package | Version | Licence |",
+  "|---|---|---|",
+);
 for (const r of rows) lines.push(`| ${r.name} | ${r.version} | ${r.licence} |`);
 lines.push("");
 
-const text = lines.join("\n");
+const https = (u) => (typeof u === "string" && /^https?:\/\//.test(u) ? u : null);
+const components = [
+  ...EXTRAS,
+  ...rows.map((r) => ({
+    name: r.name,
+    version: r.version,
+    licence: r.licence,
+    homepage: https(r.homepage) ?? `https://www.npmjs.com/package/${r.name}`,
+    kind: "package",
+  })),
+];
+const outputs = [
+  [out, lines.join("\n")],
+  [outJson, `${JSON.stringify({ packages: rows.length, components }, null, 2)}\n`],
+];
+
 if (process.argv.includes("--check")) {
-  const cur = existsSync(out) ? readFileSync(out, "utf8") : "";
-  if (cur !== text) {
-    console.error("THIRD_PARTY_NOTICES.md is stale: run node scripts/third-party-notices.mjs");
+  const stale = outputs.filter(([f, t]) => (existsSync(f) ? readFileSync(f, "utf8") : "") !== t);
+  if (stale.length) {
+    for (const [f] of stale)
+      console.error(`${f.slice(root.length)} is stale: run node scripts/third-party-notices.mjs`);
     process.exit(1);
   }
 } else {
-  writeFileSync(out, text);
-  console.log(`wrote THIRD_PARTY_NOTICES.md (${rows.length} packages, ${review.length} to review)`);
+  for (const [f, t] of outputs) writeFileSync(f, t);
+  console.log(
+    `wrote THIRD_PARTY_NOTICES.md and components.json (${rows.length} packages + ${EXTRAS.length} other components, ${review.length} to review)`,
+  );
 }

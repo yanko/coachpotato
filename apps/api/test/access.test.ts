@@ -27,6 +27,8 @@ const BAD_TOKEN = "x".repeat(43);
 const EXPECTED: Record<string, { access: Access; sample: Sample }> = {
   "GET /api/health": { access: "public", sample: { url: "/api/health" } },
   "GET /api/setup": { access: "public", sample: { url: "/api/setup" } },
+  "GET /api/about": { access: "viewer", sample: { url: "/api/about" } },
+  "GET /api/about/notices": { access: "viewer", sample: { url: "/api/about/notices" } },
   "POST /api/setup": {
     access: "public",
     sample: { url: "/api/setup", payload: { username: "late", password: PASSWORD } },

@@ -108,6 +108,9 @@ Windows: clone inside the WSL2 filesystem (not `/mnt/c`), so file watching uses 
 
 ```bash
 docker buildx build --platform linux/amd64 --load -t coachpotato:dev .
+# optional build metadata for the About dialog (CI and releases pass these; local builds show "dev"):
+#   --build-arg APP_VERSION=0.8.0 --build-arg GIT_COMMIT=$(git rev-parse HEAD) \
+#   --build-arg BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 ```
 
 The `Dockerfile` is multi-stage on Debian trixie-slim with Node 26: the web UI is built once on the build machine, better-sqlite3 is compiled from source for the target platform (its bundled prebuilt binaries are deleted, SPEC D2), and the runtime stage has no compiler, npm or tests. The image runs as `PUID:PGID` (default 99:100, never root), applies `UMASK` and `TZ`, migrates on start (after a `pre_migrate` backup when migrations are pending) and has a `HEALTHCHECK` on `/api/health`. `.dockerignore` is an allow-list, so tests, docs, fixtures, coverage and `.data/` never reach the build context.

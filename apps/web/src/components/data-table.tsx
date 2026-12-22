@@ -49,6 +49,7 @@ export function DataTable<R extends object>({
   filter = false,
   pageSize = 25,
   rowProps,
+  countNoun,
 }: {
   rows: R[];
   cols: Col<R>[];
@@ -59,6 +60,8 @@ export function DataTable<R extends object>({
   pageSize?: number;
   /** Extra attributes per row (e.g. a test id). */
   rowProps?: (r: R) => Record<string, string>;
+  /** Shows "N <noun>" (or "n of N <noun>" while filtered) beside the filter. */
+  countNoun?: string;
 }) {
   const [sorting, setSorting] = useState<SortingState>(initialSort ?? []);
   const [query, setQuery] = useState("");
@@ -98,20 +101,31 @@ export function DataTable<R extends object>({
   const visible = all.slice(current * pageSize, (current + 1) * pageSize);
   return (
     <div className="space-y-2">
-      {filter ? (
-        <div className="relative max-w-xs">
-          <Search className="text-muted-foreground pointer-events-none absolute top-2.5 left-2.5 size-4" />
-          <Input
-            type="search"
-            aria-label={`Filter ${label}`}
-            placeholder="Filter…"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(0);
-            }}
-            className="h-9 pl-8"
-          />
+      {filter || countNoun ? (
+        <div className="flex flex-wrap items-center gap-3">
+          {filter ? (
+            <div className="relative max-w-xs">
+              <Search className="text-muted-foreground pointer-events-none absolute top-2.5 left-2.5 size-4" />
+              <Input
+                type="search"
+                aria-label={`Filter ${label}`}
+                placeholder="Filter…"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(0);
+                }}
+                className="h-9 pl-8"
+              />
+            </div>
+          ) : null}
+          {countNoun ? (
+            <p className="text-muted-foreground text-sm" aria-live="polite">
+              {shown.length === rows.length
+                ? `${rows.length} ${countNoun}`
+                : `${shown.length} of ${rows.length} ${countNoun}`}
+            </p>
+          ) : null}
         </div>
       ) : null}
       <div className="max-h-[640px] overflow-auto rounded-lg border">

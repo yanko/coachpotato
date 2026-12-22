@@ -45,6 +45,12 @@ jobs:
         run: |
           v="$(node -p "require('./apps/api/package.json').version")"
           [ "v$v" = "$TAG" ] || { echo "::error::tag $TAG but apps/api/package.json is $v"; exit 1; }
+      # One build date for both platform images (the About dialog shows it).
+      - name: Build metadata
+        id: meta
+        run: echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+    outputs:
+      build_date: ${{ steps.meta.outputs.date }}
 
   image:
     needs: verify
@@ -67,7 +73,14 @@ jobs:
           persist-credentials: false
       - name: Image name
         id: name
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/coachpotato" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/coachpotato" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -87,11 +100,26 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.name.outputs.version }}
+            GIT_COMMIT=${{ github.sha }}
+            BUILD_DATE=${{ needs.verify.outputs.build_date }}
           outputs: type=image,name=${{ steps.name.outputs.image }},push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
           sbom: true
           cache-from: type=gha,scope=${{ matrix.platform }}
           cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
+      # The pushed image, on its own platform: /api/about must report this tag and commit.
+      - name: Build metadata in the image
+        env:
+          REF: ${{ steps.name.outputs.image }}@${{ steps.build.outputs.digest }}
+          VERSION: ${{ steps.name.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          docker run -d --name about -p 127.0.0.1:18080:8080 "$REF"
+          node scripts/about-check.mjs --url http://127.0.0.1:18080 --version "$VERSION" \
+            --commit "$GITHUB_SHA" --platform "$PLATFORM" || { docker logs about; exit 1; }
+          docker rm -f about
       - name: Save digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}

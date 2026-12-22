@@ -77,7 +77,15 @@ jobs:
           node-version-file: .node-version
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build the amd64 image
-        run: docker buildx build --platform linux/amd64 --load -t coachpotato:ci .
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          version="$(node -p "require('./apps/api/package.json').version")"
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+          echo "GIT_COMMIT=$COMMIT" >> "$GITHUB_ENV"
+          docker buildx build --platform linux/amd64 --load -t coachpotato:ci \
+            --build-arg "APP_VERSION=$version" --build-arg "GIT_COMMIT=$COMMIT" \
+            --build-arg "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" .
       - name: Nothing from tests, docs or fixtures in the image
         run: |
           found="$(docker run --rm --entrypoint sh coachpotato:ci -c \
@@ -95,7 +103,8 @@ jobs:
           # No /inbox mount on purpose: the server must start with Docker's anonymous volume.
           docker run -d --name lan coachpotato:ci
           ip="$(docker inspect lan --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
-          node scripts/lan-smoke.mjs --url "http://$ip:8080" || { docker logs lan; exit 1; }
+          node scripts/lan-smoke.mjs --url "http://$ip:8080" \
+            --expect-version "$APP_VERSION" --expect-commit "$GIT_COMMIT" || { docker logs lan; exit 1; }
           docker rm -f lan
       # Hand the same image to the primary-harness job, so both harnesses test one build.
       - name: Save the image

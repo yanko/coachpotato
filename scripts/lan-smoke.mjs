@@ -13,17 +13,26 @@
  * Checks: no CSP `upgrade-insecure-requests` and no HSTS on the page; every JS/CSS asset loads
  * over plain http from the same origin; no failed requests (a cancelled request counts only if
  * its URL never loaded; see lan-smoke-requests.mjs); the login page renders; Swagger UI
- * (/api/docs) renders. Cross-platform: plain Node + the Playwright already in apps/web.
+ * (/api/docs) renders. With --expect-version/--expect-commit (CI passes the build args): the
+ * login page shows the version, /api/about reports that build, and the About dialog opens and
+ * copies diagnostics (plain http has no async clipboard API; the fallback must work).
+ * Cross-platform: plain Node + the Playwright already in apps/web.
  */
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { aboutChecks, cookieOf } from "./about-check.mjs";
 import { judgeRequests } from "./lan-smoke-requests.mjs";
 
 const root = join(import.meta.dirname, "..");
 const { values: opt } = parseArgs({
-  options: { url: { type: "string" }, "timeout-s": { type: "string", default: "120" } },
+  options: {
+    url: { type: "string" },
+    "timeout-s": { type: "string", default: "120" },
+    "expect-version": { type: "string" },
+    "expect-commit": { type: "string" },
+  },
 });
 if (!opt.url) {
   console.error("usage: node scripts/lan-smoke.mjs --url http://<non-localhost address>:<port>");
@@ -59,12 +68,21 @@ while (!healthy && Date.now() < deadline) {
   if (!healthy) await new Promise((r) => setTimeout(r, 1000));
 }
 if (!check(`server answers at ${origin}`, healthy)) process.exit(1);
+const password = randomBytes(18).toString("base64url");
 const setup = await fetch(`${origin}/api/setup`, {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ username: "lansmoke", password: randomBytes(18).toString("base64url") }),
+  body: JSON.stringify({ username: "lansmoke", password }),
 });
 check("first-run admin created through the API", setup.status === 201, `HTTP ${setup.status}`);
+const version = opt["expect-version"];
+if (version) {
+  const checks = await aboutChecks(origin, cookieOf(setup), {
+    version,
+    commit: (opt["expect-commit"] ?? "").toLowerCase(),
+  });
+  for (const [name, ok, detail] of checks) check(name, ok, detail);
+}
 
 // 2. The page as a LAN browser sees it.
 const { chromium } = createRequire(join(root, "apps/web/package.json"))("@playwright/test");
@@ -141,6 +159,40 @@ try {
     errors.length === 0,
     errors.join("; "),
   );
+
+  if (version) {
+    check(
+      "login page shows the version",
+      await page
+        .getByText(`v${version}`, { exact: true })
+        .isVisible()
+        .catch(() => false),
+    );
+    // Sign in as the browser would, open About, copy diagnostics (fallback copy on plain http).
+    await page.getByLabel("Username").fill("lansmoke");
+    await page.getByLabel("Password").fill(password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    const label = page.getByRole("button", { name: /^About Coach Potato/ });
+    const opened = await label
+      .waitFor({ state: "visible", timeout: 30_000 })
+      .then(async () => {
+        await label.click();
+        await page.getByRole("dialog", { name: "About Coach Potato" }).waitFor({ timeout: 10_000 });
+        return true;
+      })
+      .catch(() => false);
+    check("About dialog opens from the version label", opened);
+    const copied =
+      opened &&
+      (await page
+        .getByRole("button", { name: "Copy diagnostics" })
+        .click()
+        .then(() => page.getByText("Diagnostics copied").waitFor({ timeout: 10_000 }))
+        .then(() => true)
+        .catch(() => false));
+    check("Copy diagnostics works on plain http", copied);
+    check("no script errors after signing in", errors.length === 0, errors.join("; "));
+  }
 
   // Swagger UI ships its own CSP (also without upgrade-insecure-requests).
   const docs = await loadAndJudge("/api/docs", () => page.locator(".swagger-ui .info"));

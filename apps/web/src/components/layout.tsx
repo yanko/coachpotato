@@ -28,6 +28,7 @@ import {
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { createPortal } from "react-dom";
 import { Toaster } from "sonner";
+import { VersionLabel } from "@/components/about-dialog";
 import { ImportWatcher } from "@/components/import-watcher";
 import { InfoTip } from "@/components/info-tip";
 import {
@@ -235,6 +236,7 @@ function AppSidebar() {
         </nav>
       </SidebarContent>
       <SidebarFooter>
+        <VersionLabel />
         <p className="text-muted-foreground px-2 text-xs group-data-[collapsible=icon]:hidden">
           Collapse with Ctrl/⌘ B
         </p>

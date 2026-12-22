@@ -28,6 +28,7 @@ import { cleanUrl } from "./logs/redact.ts";
 import { type LogEntry, LogStore } from "./logs/store.ts";
 import type { OpsContext } from "./ops/index.ts";
 import { type FetchOptions, fixtureFetch } from "./rates/fetch.ts";
+import { aboutRoutes } from "./routes/about.ts";
 import { adjustRoutes } from "./routes/adjust.ts";
 import { analyticsRoutes } from "./routes/analytics.ts";
 import { auditRoutes } from "./routes/audit.ts";
@@ -47,7 +48,6 @@ import { settingsRoutes } from "./routes/settings.ts";
 import { statementRoutes } from "./routes/statements.ts";
 import { userRoutes } from "./routes/users.ts";
 import { getSetting } from "./settings.ts";
-
 import { APP_VERSION } from "./version.ts";
 
 /** @fastify/swagger-ui's `staticCSP: true` policy without `upgrade-insecure-requests` (see helmet above). */
@@ -356,6 +356,7 @@ export async function buildApp(handle: DbHandle, config: Config, opts: BuildOpti
   app.get("/api/health", { ...ACCESS.public }, async () => ({ ok: true, version: APP_VERSION }));
 
   await app.register(authRoutes);
+  await app.register(aboutRoutes);
   await app.register(importRoutes);
   await app.register(dataRoutes);
   await app.register(auditRoutes);

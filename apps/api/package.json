@@ -26,7 +26,7 @@
     "fastify": "5.12.9",
     "fastify-type-provider-zod": "7.0.0",
     "fflate": "0.8.4",
-    "node-html-parser": "9.0.22",
+    "node-html-parser": "9.0.23",
     "pdfmake": "0.3.16",
     "unpdf": "3.1.0",
     "zod": "4.6.7"

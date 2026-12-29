@@ -3,7 +3,7 @@
 #   docker buildx build --platform linux/amd64 --load -t coachpotato-ops6-controls docker/ops6
 # Compiled on the build machine's own platform (a cross compiler when it isn't x86-64), static,
 # so they run under any harness without a libc in the image.
-FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS cc
+FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS cc
 RUN set -eu; apt-get update; \
     if [ "$(dpkg --print-architecture)" = amd64 ]; then \
       apt-get install -y --no-install-recommends gcc libc6-dev binutils; \

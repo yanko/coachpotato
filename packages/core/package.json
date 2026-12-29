@@ -13,6 +13,6 @@
   },
   "dependencies": {
     "exceljs": "4.4.0",
-    "fast-xml-parser": "5.12.1"
+    "fast-xml-parser": "5.12.2"
   }
 }
